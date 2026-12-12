@@ -1,0 +1,186 @@
+// Run: npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/sync-engine.test.cjs
+// These exercise IndexedDB transactions and network failure boundaries, without live credentials.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const packagePaths = (process.env.PATH ?? "").split(path.delimiter)
+  .filter((item) => /node_modules[/\\]\.bin$/.test(item)).map((item) => path.dirname(item));
+const dependency = (name) => require(require.resolve(name, { paths: [__dirname, ...packagePaths] }));
+dependency("fake-indexeddb/auto");
+dependency("tsx/cjs/api").register({ tsconfig: "tsconfig.json" });
+
+globalThis.window = globalThis;
+globalThis.addEventListener = () => undefined;
+globalThis.removeEventListener = () => undefined;
+Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://offline-test.supabase.co";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-key";
+
+const ownerA = "10000000-0000-4000-8000-000000000001";
+const ownerB = "10000000-0000-4000-8000-000000000002";
+let signedInUser = ownerA;
+const serverRows = new Map();
+const receipts = new Set();
+const workouts = new Map();
+const calls = [];
+let loseNextResponse = false;
+let duringNextRpc;
+const client = {
+  auth: { getUser: async () => ({ data: { user: { id: signedInUser } }, error: null }) },
+  rpc(_name, payload) {
+    return { abortSignal: async () => {
+      assert.equal(payload.p_user_id, signedInUser, "a write must keep its captured account");
+      calls.push(payload.p_client_mutation_id);
+      const key = `${payload.p_user_id}:${payload.p_tracked_on}`;
+      const row = serverRows.get(key) ?? { water_ml: 0, creatine_g: 0, protein_g: 0, calories: 0 };
+      if (!receipts.has(payload.p_client_mutation_id)) {
+        receipts.add(payload.p_client_mutation_id);
+        row.water_ml = Math.max(0, row.water_ml + payload.p_water_ml_delta);
+        if (payload.p_creatine_g !== null) row.creatine_g = payload.p_creatine_g;
+        if (payload.p_protein_g !== null) row.protein_g = payload.p_protein_g;
+        if (payload.p_calories !== null) row.calories = payload.p_calories;
+        serverRows.set(key, row);
+      }
+      if (duringNextRpc) { const action = duringNextRpc; duringNextRpc = undefined; await action(); }
+      if (loseNextResponse) { loseNextResponse = false; throw new Error("Wi-Fi response lost after commit"); }
+      return { data: { ...row }, error: null };
+    } };
+  },
+  from(table) {
+    assert.equal(table, "workout_logs");
+    return { upsert: (row) => ({ abortSignal: async () => {
+      assert.equal(row.user_id, signedInUser);
+      workouts.set(row.id, row);
+      if (loseNextResponse) { loseNextResponse = false; throw new Error("Wi-Fi response lost after commit"); }
+      return { error: null };
+    } }) };
+  },
+};
+const browserPath = require.resolve("../supabase/browser.ts");
+require.cache[browserPath] = { id: browserPath, filename: browserPath, loaded: true, exports: { createClient: () => client } };
+const { db } = require("./db.ts");
+const engine = require("./sync-engine.ts");
+
+async function reset() {
+  db.close();
+  await db.delete();
+  await db.open();
+  engine.setOfflineOwner(ownerA);
+  signedInUser = ownerA;
+  serverRows.clear(); receipts.clear(); workouts.clear(); calls.length = 0;
+}
+
+async function run() {
+  await reset();
+  const day = "2026-12-12";
+  await Promise.all(Array.from({ length: 20 }, () => engine.incrementWater(250, day)));
+  assert.equal((await db.daily_trackers.get(`${ownerA}:${day}`)).water_ml, 5000);
+  assert.equal(await db.sync_queue.count(), 20, "each tap gets its own immutable queue item");
+  const queued = await db.sync_queue.toArray();
+  assert.equal(new Set(queued.map((item) => item.client_mutation_id)).size, 20);
+  const flushed = await engine.syncPendingMutations();
+  assert.equal(flushed.synced, 20);
+  assert.equal(serverRows.get(`${ownerA}:${day}`).water_ml, 5000);
+  assert.deepEqual(calls, queued.map((item) => item.client_mutation_id), "sync follows commit order");
+
+  await reset();
+  await engine.incrementWater(250, day);
+  duringNextRpc = () => engine.incrementWater(250, day);
+  await engine.syncPendingMutations();
+  const rapid = await db.daily_trackers.get(`${ownerA}:${day}`);
+  assert.equal(rapid.water_ml, 500, "acknowledging an older mutation preserves newer taps");
+  assert.equal(rapid.sync_state, "synced");
+  assert.equal(serverRows.get(`${ownerA}:${day}`).water_ml, 500);
+
+  await reset();
+  await engine.incrementWater(250, day);
+  await engine.incrementWater(250, day);
+  loseNextResponse = true;
+  const lost = await engine.syncPendingMutations();
+  assert.equal(lost.failed, 1);
+  assert.equal(lost.pending, 2, "failed head blocks later changes");
+  assert.equal(calls.length, 1);
+  await db.sync_queue.toCollection().modify({ next_retry_at: 0 });
+  await engine.syncPendingMutations();
+  assert.equal(serverRows.get(`${ownerA}:${day}`).water_ml, 500, "receipt prevents replaying a committed increment");
+  assert.equal(calls[0], calls[1], "retry reuses its original idempotency key");
+
+  await reset();
+  await engine.logWorkoutSet({ exercise_name_en: "Squat", set_number: 1, weight_kg: 40, reps: 8 });
+  loseNextResponse = true;
+  await engine.syncPendingMutations();
+  await db.sync_queue.toCollection().modify({ next_retry_at: 0 });
+  await engine.syncPendingMutations();
+  assert.equal(workouts.size, 1, "retrying a completed set never creates a second set");
+
+  await reset();
+  engine.setOfflineOwner(ownerA);
+  await engine.incrementWater(250, day);
+  engine.setOfflineOwner(ownerB);
+  signedInUser = ownerB;
+  await engine.incrementWater(250, day);
+  engine.setOfflineOwner(null);
+  await engine.incrementWater(250, day);
+  await engine.syncPendingMutations();
+  assert.equal(await db.sync_queue.count(), 2, "other-account and guest data stay local");
+  assert.equal(serverRows.has(`${ownerA}:${day}`), false);
+  assert.equal(serverRows.get(`${ownerB}:${day}`).water_ml, 250);
+  signedInUser = ownerA;
+  engine.setOfflineOwner(ownerA);
+  await engine.syncPendingMutations();
+  assert.equal(await db.sync_queue.count(), 1, "guest data is never silently assigned to a login");
+
+  await reset();
+  await engine.incrementWater(250, day);
+  const onClaim = (changes) => {
+    if (changes.status === "syncing") {
+      signedInUser = ownerB;
+      engine.setOfflineOwner(ownerB);
+    }
+  };
+  db.sync_queue.hook("updating", onClaim);
+  try {
+    await engine.syncPendingMutations();
+    assert.equal(calls.length, 0, "an account change while claiming a queue item prevents its send");
+    assert.equal((await db.sync_queue.toArray())[0].status, "pending");
+  } finally { db.sync_queue.hook("updating").unsubscribe(onClaim); }
+
+  await reset();
+  const first = await engine.toggleCreatine(undefined, 5, day);
+  const second = await engine.toggleCreatine(undefined, 5, day);
+  assert.equal(first.creatine_taken, true);
+  assert.equal(second.creatine_taken, false);
+  await engine.syncPendingMutations();
+  assert.equal(serverRows.get(`${ownerA}:${day}`).creatine_g, 0);
+  await assert.rejects(() => engine.logWorkoutSet({ exercise_name_en: "Squat", set_number: 0, weight_kg: 40, reps: 8 }));
+  assert.throws(() => engine.toggleCreatine(true, 101, day));
+
+  db.close();
+  await db.delete();
+  const Dexie = require("dexie").default;
+  const legacy = new Dexie("IronPulseAI");
+  legacy.version(1).stores({
+    exercises: "id, &slug, server_id, name_en, name_ar, *target_muscles, source",
+    workout_plans: "id, owner_user_id, status, updated_at",
+    workout_logs: "id, owner_user_id, sync_state, performed_at, workout_plan_id, exercise_slug",
+    daily_trackers: "id, owner_user_id, tracked_on, sync_state",
+    sync_queue: "++id, kind, record_id, owner_user_id, created_at, [owner_user_id+created_at]",
+  });
+  await legacy.open();
+  await legacy.table("daily_trackers").put({ id: `${ownerA}:${day}`, owner_user_id: ownerA,
+    tracked_on: day, water_ml: 250, creatine_g: 5, protein_g: 20, calories: 100, sync_state: "pending" });
+  await legacy.table("sync_queue").add({ kind: "daily_tracker", record_id: `${ownerA}:${day}`,
+    owner_user_id: ownerA, payload: { tracked_on: day, water_ml: 250, creatine_g: 5, protein_g: 20, calories: 100 },
+    created_at: new Date().toISOString(), attempts: 0 });
+  await legacy.table("workout_plans").put({ id: "legacy-plan", owner_user_id: ownerA, status: "active" });
+  legacy.close();
+  await db.open();
+  assert.equal((await db.daily_trackers.get(`${ownerA}:${day}`)).creatine_taken, true);
+  assert.equal((await db.sync_queue.toArray())[0].status, "pending");
+  assert.equal((await db.sync_queue.toArray())[0].payload.legacy_snapshot, true);
+  assert.equal((await db.active_plan.get("legacy-plan")).id, "legacy-plan");
+  db.close();
+  await db.delete();
+  console.log("PASS: concurrent local taps, FIFO, lost-response retries, workout deduplication, account isolation, creatine toggles, v1 upgrade preserves data");
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => db.close());

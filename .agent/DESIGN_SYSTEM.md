@@ -1,0 +1,118 @@
+# IronPulse AI — Kinetic Lab
+
+Approved direction: Kinetic Lab. A precise, energetic training workspace with an
+Electric Lime accent, bilingual typography, and an accessible Senior Mode.
+
+## Visual language
+
+Use a warm, lightly gridded canvas with graphite surfaces for the live workout.
+Build an asymmetric bento grid with clear hierarchy: today's training first,
+the rest timer second, then muscle selection, daily habits, and coach guidance.
+Use restrained borders, generous whitespace, 12–20 px corner radii, and technical
+labels. Avoid heavy glass effects, decorative gradients, and competing accents.
+Illustrate training with lightweight SVG anatomy and functional data graphics.
+
+## Color tokens
+
+| Token | Value | Purpose |
+| --- | --- | --- |
+| Electric Lime | `#CCFF00` | Primary actions, active muscles, progress, focus |
+| Graphite | `#171A16` | Live session and dark surfaces |
+| Primary ink | `#1B2019` | Text on light surfaces |
+| Warm canvas | `#F5F5F0` | Default page background |
+| Paper | `#FFFFFF` | Light card surfaces |
+| Secondary ink | `#626B5B` | Supporting copy on light surfaces |
+| Light border | `#DFE2D9` | Card and section boundaries |
+| Ice surface | `#EEF2F4` | Hydration card |
+| Water ink | `#244E6B` | Hydration values and actions |
+
+Pair lime fills with graphite text; lime text belongs on dark surfaces. Never
+use color alone to communicate completion, selection, or injury information.
+Keep body text at WCAG AA contrast and focus indicators clearly visible.
+
+## Typography and encoding
+
+- Arabic: **IBM Plex Sans Arabic**, weights 400, 500, 600, 700.
+- Latin interface and editorial headings: **Plus Jakarta Sans**, weights
+  400, 500, 600, 700, 800.
+- Numbers, timers, units, metadata: **JetBrains Mono**, weights 400, 500, 600, 700.
+- Use actual Google Fonts CSS links and `display=swap`, with system fallbacks.
+  The interface must remain usable if the fonts are unavailable offline.
+- Save text files as UTF-8 without BOM, LF line endings, and a final newline,
+  following the root `.editorconfig`. HTML declares `<meta charset="utf-8">`;
+  `/demo` sends `Content-Type: text/html; charset=utf-8`.
+- Never repair garbled Arabic through character substitutions. Edit the original
+  Unicode text and validate its encoding.
+
+Google Fonts stylesheet:
+
+```text
+https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap
+```
+
+## Bilingual layout
+
+Set `html[lang="ar"][dir="rtl"]` for Arabic and `lang="en" dir="ltr"` for English.
+Use logical spacing and alignment properties so cards and navigation mirror
+naturally. Arabic uses its own font without stretched letter spacing.
+Keep numbers, time values, units, and English terms in explicitly isolated LTR
+runs, including terms such as RPE, Creatine 5g, and Progressive Overload.
+
+```html
+<p lang="ar" dir="rtl">
+  مستوى الجهد <bdi lang="en" dir="ltr">RPE 7 / 10</bdi>
+</p>
+```
+
+Translate visible labels, state messages, accessible names, placeholders, and
+dynamic content. Persist the language preference and preserve the same workout
+state when switching languages. Use `textContent` for user-entered messages.
+
+## Components and behavior
+
+- **Navigation:** visible selected state, language control, Senior Mode control,
+  and an honest preview indicator. Hosted sign-in links lead to `/login`.
+- **Workout:** editable weight and repetition fields, reversible set completion,
+  clear logged progress, and a useful next-set action. Label every field.
+- **Rest timer:** prominent mono digits, start/pause/resume/reset, duration
+  presets, and an extension control. Calculate remaining time from an absolute
+  deadline so sleeping or backgrounded tabs do not cause drift. Persist state.
+- **Muscle map:** front/back views, keyboard-accessible muscle selection, a
+  textual equivalent, and selected-muscle training details. Pair active colors
+  with labels and selection state.
+- **Daily habits:** hydration increments and a reversible creatine check-in.
+  Store daily values locally, distinguish days using the user's Cairo time zone, and remain
+  functional when local storage is blocked or corrupt.
+- **Coach drawer:** focus enters the drawer, remains within it while open, and
+  returns to the opener on close. Support Escape, backdrop, and close button.
+  Show readable conversation history and meaningful sample responses. Clearly
+  identify sample coaching; do not suggest a live AI service is connected.
+- **Feedback:** concise status announcements for actions. Do not announce every
+  timer tick or interrupt typing with unnecessary notifications.
+
+## Senior Mode and accessibility
+
+Senior Mode is a persistent layout preference, with a visible pressed state.
+Use a simplified single-column flow, larger readable text, clear solid borders,
+high contrast, and touch targets at least 56 px high. Keep the timer, workout,
+and daily actions easy to find. Avoid clipped labels and horizontal scrolling
+at mobile widths or browser zoom. Remove nonessential motion and decoration.
+
+All modes support keyboard use, a skip link, semantic headings and landmarks,
+visible focus, descriptive accessible names, and `prefers-reduced-motion`.
+Standard controls should provide targets at least 44 px high. Dialogs must be
+usable with screen readers. Never replace essential text with icon-only cues.
+
+## Responsive implementation
+
+Desktop uses an asymmetric bento layout with prominent training and timer cards.
+Tablet reduces the number of columns; mobile uses a natural single-column flow.
+Use `minmax(0, 1fr)`, wrapping controls, and logical CSS dimensions to prevent
+overflow. Do not depend on hover to discover actions.
+
+The standalone source of truth is `demo/ui-preview.html`. The Next.js `/demo`
+route serves the same document with a fresh CSP script nonce and UTF-8 headers.
+Allow the Google Fonts stylesheet and font origins in that route's CSP. Keep
+the preview usable through `file://` without a backend or build step; offline
+font fallback is expected. Use `cn()` from `src/lib/utils.ts` when combining
+conditional Tailwind classes in React components.

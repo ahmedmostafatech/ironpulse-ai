@@ -1,0 +1,166 @@
+import Dexie, { type Table } from "dexie";
+import seedExercises from "@/data/seed-exercises.json";
+
+export type ExerciseDifficulty = "beginner" | "intermediate" | "advanced";
+export type SyncState = "local_only" | "pending" | "synced";
+
+export interface ExerciseRecord {
+  id: string;
+  slug: string;
+  server_id?: string;
+  name_en: string;
+  name_ar: string;
+  target_muscles: string[];
+  instructions_en: string;
+  instructions_ar: string;
+  contraindications: string[];
+  equipment: string[];
+  difficulty: ExerciseDifficulty;
+  is_active: boolean;
+  source: "seed" | "remote";
+}
+
+export interface WorkoutPlanRecord {
+  id: string;
+  owner_user_id: string | null;
+  title: string;
+  goal?: string;
+  plan: Record<string, unknown>;
+  status: "draft" | "active" | "archived";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkoutLogRecord {
+  id: string;
+  owner_user_id: string | null;
+  workout_plan_id?: string | null;
+  exercise_id?: string | null;
+  exercise_slug?: string | null;
+  exercise_name_en: string;
+  exercise_name_ar?: string | null;
+  set_number: number;
+  weight_kg: number;
+  reps: number;
+  rpe?: number | null;
+  performed_at: string;
+  notes?: string | null;
+  sync_state: SyncState;
+  synced_at?: string;
+  client_mutation_id?: string;
+}
+
+export interface DailyTrackerRecord {
+  id: string;
+  owner_user_id: string | null;
+  tracked_on: string;
+  water_ml: number;
+  creatine_g: number;
+  creatine_taken?: boolean;
+  protein_g: number;
+  calories: number;
+  sync_state: SyncState;
+  synced_at?: string;
+  client_mutation_id?: string;
+}
+
+export interface SavedRagAnswerRecord {
+  id: string;
+  owner_user_id: string | null;
+  question: string;
+  answer: string;
+  citations: Array<{ id: string; title: string; source?: string; source_url?: string | null }>;
+  created_at: string;
+}
+
+export type SyncMutationKind = "workout_log" | "daily_tracker";
+
+export interface SyncQueueRecord {
+  id?: number;
+  kind: SyncMutationKind;
+  record_id: string;
+  owner_user_id: string | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+  attempts: number;
+  last_error?: string;
+  table: "workout_logs" | "daily_trackers";
+  operation: "insert" | "update";
+  client_mutation_id: string;
+  status: "pending" | "syncing" | "failed" | "blocked";
+  next_retry_at?: number;
+}
+
+export interface SyncLeaseRecord {
+  key: string;
+  owner: string;
+  expires_at: number;
+}
+
+class IronPulseDatabase extends Dexie {
+  exercises!: Table<ExerciseRecord, string>;
+  workout_plans!: Table<WorkoutPlanRecord, string>;
+  active_plan!: Table<WorkoutPlanRecord, string>;
+  workout_logs!: Table<WorkoutLogRecord, string>;
+  daily_trackers!: Table<DailyTrackerRecord, string>;
+  sync_queue!: Table<SyncQueueRecord, number>;
+  saved_rag_answers!: Table<SavedRagAnswerRecord, string>;
+  sync_meta!: Table<SyncLeaseRecord, string>;
+
+  constructor() {
+    super("IronPulseAI");
+    this.version(1).stores({
+      exercises: "id, &slug, server_id, name_en, name_ar, *target_muscles, source",
+      workout_plans: "id, owner_user_id, status, updated_at",
+      workout_logs: "id, owner_user_id, sync_state, performed_at, workout_plan_id, exercise_slug",
+      daily_trackers: "id, owner_user_id, tracked_on, sync_state",
+      sync_queue: "++id, kind, record_id, owner_user_id, created_at, [owner_user_id+created_at]",
+    });
+    this.version(2).stores({
+      // Keep workout_plans so upgrades never discard plans cached by version 1.
+      active_plan: "id, owner_user_id, status, updated_at",
+      saved_rag_answers: "id, owner_user_id, created_at",
+      workout_logs: "id, owner_user_id, sync_state, performed_at, workout_plan_id, exercise_slug, client_mutation_id",
+      daily_trackers: "id, owner_user_id, tracked_on, sync_state, client_mutation_id",
+      sync_queue: "++id, kind, table, record_id, owner_user_id, created_at, status, &client_mutation_id, [owner_user_id+created_at]",
+      sync_meta: "key",
+    }).upgrade(async (transaction) => {
+      const plans = await transaction.table("workout_plans").toArray();
+      if (plans.length) await transaction.table("active_plan").bulkPut(plans);
+      await transaction.table("daily_trackers").toCollection().modify((record: DailyTrackerRecord) => {
+        record.creatine_taken = record.creatine_g > 0;
+      });
+      await transaction.table("sync_queue").toCollection().modify((record: SyncQueueRecord) => {
+        record.table = record.kind === "workout_log" ? "workout_logs" : "daily_trackers";
+        record.operation = record.kind === "workout_log" ? "insert" : "update";
+        record.client_mutation_id = record.kind === "workout_log"
+          ? record.record_id : crypto.randomUUID();
+        record.status = record.owner_user_id ? "pending" : "blocked";
+        record.payload.client_mutation_id = record.client_mutation_id;
+        // Legacy snapshots are converted once when flushed, using their local baseline.
+        if (record.kind === "daily_tracker") record.payload.legacy_snapshot = true;
+      });
+    });
+  }
+}
+
+export const db = new IronPulseDatabase();
+
+/** Inserts the bundled catalog once, without replacing remotely refreshed rows. */
+export async function seedExerciseLibrary(): Promise<number> {
+  if (typeof window === "undefined") return 0;
+
+  const rows: ExerciseRecord[] = seedExercises.map((exercise) => ({
+    ...exercise,
+    id: exercise.slug,
+    is_active: true,
+    source: "seed" as const,
+    difficulty: exercise.difficulty as ExerciseDifficulty,
+  }));
+  return db.transaction("rw", db.exercises, async () => {
+    const existing = await db.exercises.bulkGet(rows.map((row) => row.id));
+    const newRows = rows.filter((_, index) => !existing[index]);
+    if (newRows.length) await db.exercises.bulkAdd(newRows);
+    return newRows.length;
+  });
+}

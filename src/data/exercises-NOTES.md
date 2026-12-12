@@ -1,0 +1,34 @@
+# IronPulse exercise catalog
+
+`exercises-full.json` contains 60 exercises: six each for Chest, Back, Shoulders, Biceps, Triceps, Quads, Hamstrings, Glutes, Calves, and Core. `secondary_muscles` uses the same ten group names; it is a practical planning classification, not a complete anatomy list. Equipment names follow the existing seed catalog's plain English array format. Arabic names and three form cues per exercise preserve familiar terms such as Bench, Hip hinge, and Neutral grip.
+
+## Starting loads are calibration estimates
+
+The male/female bodyweight multipliers are deliberately conservative **product heuristics**, not population norms, validated clinical equations, a test of strength, or sex-based load requirements. Bodyweight, sex, height, age, and experience cannot determine a universally safe lifting weight. Actual technique, prior training, symptoms, equipment, and supervised familiarization take precedence. If sex is not specified, use the lower multiplier rather than infer it. Age and experience adjustments belong in the load policy; these catalog coefficients are beginner bases.
+
+- `total_external_kg`: total displayed machine resistance or total free-weight mass, including the bar and plates. For single-leg machine exercises it is the machine setting for the working leg, not a total across both legs. A single held dumbbell is its full mass. For a cable with one shared handle or rope it is one stack's displayed load.
+- `per_hand_kg`: the mass of **each** dumbbell or each independent cable stack/handle. For a one-arm exercise this is the one working hand's load. Do not double it in an exercise's `starting_weight_kg`; UI may show the total separately.
+- `added_kg`: added external resistance only. Zero means bodyweight for bodyweight exercises. For landmine press it means **plates added to the loaded end**, excluding the bar; the bar and its leverage already provide resistance, and an empty landmine can still be too heavy.
+- `assistance_kg`: the assisted pull-up machine's displayed counterweight. Zero multiplier is a sentinel requiring hands-on assistance calibration, **not** a recommendation for an unassisted pull-up. More assistance makes the exercise easier. Do not apply ordinary double progression that increases counterweight when the exercise gets easy.
+
+`load_increment_kg` is a suggested nominal step used for rounding down an initial estimate; it is not a claim that every gym has that exact plate, dumbbell, or stack increment. If the estimate is below an empty bar's mass or below a machine's minimum effective load, choose a lighter training bar, a dumbbell alternative, or a different supported movement. Never round up to a heavy empty bar merely to satisfy a formula. Plate-loaded leg-press sled mass, machine lever arms and pulley ratios, and landmine angles vary substantially; displayed kilograms are not comparable between machines. Start at the minimum appropriate setting and calibrate with symptom-free controlled repetitions and the prescribed RPE/RIR, reducing load or regressing the movement as needed.
+
+All bodyweight exercises have zero male/female multipliers. Zero added weight does not make a bodyweight movement easy; incline push-ups, knee-supported planks, smaller ranges, and hand assistance may still be needed. Youth and older adults do not receive blanket catalog contraindications based on age alone; use the profile-specific technique, supervision, and exertion rules. The Nordic curl is advanced and is not a default beginner choice even with hand assistance.
+
+## Injury screening and substitutions
+
+`contraindications` are conservative **symptom-screening tags for automatic plan selection**, not medical diagnoses, absolute lifelong prohibitions, or a complete risk assessment. Supported alternatives can still provoke symptoms. Lack of a tag never guarantees suitability; individual clinician restrictions and the user's symptom response override the catalog. All behind-the-neck presses/pulldowns, upright rows, and good mornings are omitted from this essential catalog.
+
+`safe_alternatives` is a list of **candidate substitutions**, not unconditional clearance. Re-screen each candidate against every current profile tag, age/experience rule, available equipment, and clinician restriction. Candidates may change the primary muscle emphasis: for example, a glute bridge reduces painful knee loading but does not replace direct quadriceps work. If no suitable exercise remains, omit the movement and seek individualized guidance; never repeatedly traverse a cyclic alternative graph or ignore its tags. Calf options deliberately all retain `ankle_achilles`: changing stance does not automatically resolve an active Achilles or ankle problem. Seated calf raises can remove balance demands or loaded spinal positioning, but are still excluded for an `ankle_achilles` flag.
+
+The controlled-ROM leg press, neutral-grip dumbbell press, landmine press, cable lateral raise, chest-supported row, glute bridge, and seated leg curl are conditional low-complexity options. Their lack of a generic knee/back/shoulder tag does not establish that they are safe for every person with those symptoms. For example, use leg press only in a tolerable range before deep knee flexion or pelvic tuck, and regress/omit it if it provokes knee or back pain. The high-handle trap-bar deadlift retains `lower_back` and `knee_pain`; it must not automatically replace a conventional deadlift in an active lumbar or knee condition.
+
+Catalog tag vocabulary: `lower_back`, `knee_pain`, `shoulder_impingement`, `wrist_pain`, `elbow_pain`, `hip_pain`, `ankle_achilles`, `balance_limitations`. Upstream profile input must map knee osteoarthritis/patellofemoral symptoms to `knee_pain`, lumbar/disc restrictions to `lower_back`, and shoulder impingement/rotator cuff symptoms to `shoulder_impingement`, while retaining the original conditions for clinical context.
+
+## Repetitions and holds
+
+`rep_unit` is `repetitions` for dynamic exercises and `seconds` for front/side plank holds. Never prescribe a 30-repetition plank when the intention is a 30-second hold. For one-arm/one-leg movements, dead bug, bird dog, and Pallof press, the prescribed repetitions are **per side**; side-plank time is per side. Breathe normally and stop the set before technical failure or concerning symptoms; do not prescribe prolonged breath-holding as a beginner cue.
+
+## Review basis
+
+Exercise names, movement classifications, form cues, and load-unit conventions were manually reviewed for internal consistency against the movement and injury guidance summarized in `research-corpus/chunks.json`. The dataset is an authored coaching catalog, not a source-published table of starting weights or a clinical exercise prescription. The research corpus and its source manifest provide the evidence and distinguish study findings from conservative product rules.

@@ -1,0 +1,18 @@
+# Local environment files. Keep the non-secret template tracked.
+.env*
+!.env.example
+
+# Next.js and tooling output
+.next/
+out/
+build/
+node_modules/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

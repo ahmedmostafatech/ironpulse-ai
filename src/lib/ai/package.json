@@ -1,0 +1,9 @@
+{
+  "name": "@ironpulse/ai",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Scoped AI dependency manifest; kept here to isolate the RAG branch.",
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

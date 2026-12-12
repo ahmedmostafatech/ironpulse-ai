@@ -1,0 +1,387 @@
+[
+  {
+    "slug": "bodyweight-squat",
+    "name_en": "Bodyweight Squat",
+    "name_ar": "القرفصاء بوزن الجسم",
+    "target_muscles": [
+      "quadriceps",
+      "glutes"
+    ],
+    "instructions_en": "Stand with feet about shoulder-width apart. Sit your hips back and bend your knees within a comfortable range, then stand tall.",
+    "instructions_ar": "قف والقدمان بعرض الكتفين تقريباً. ادفع الوركين للخلف واثنِ الركبتين ضمن مدى مريح، ثم عد للوقوف.",
+    "contraindications": [
+      "knee pain aggravated by loaded knee bending",
+      "hip pain aggravated by deep flexion"
+    ],
+    "equipment": [],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "goblet-squat",
+    "name_en": "Goblet Squat",
+    "name_ar": "القرفصاء بالدمبل أمام الصدر",
+    "target_muscles": [
+      "quadriceps",
+      "glutes",
+      "core"
+    ],
+    "instructions_en": "Hold one dumbbell close to your chest. Keep your torso steady as you squat to a comfortable depth, then drive through your feet to stand.",
+    "instructions_ar": "أمسك دمبلاً قريباً من صدرك. حافظ على ثبات الجذع أثناء النزول إلى عمق مريح، ثم ادفع بقدميك للوقوف.",
+    "contraindications": [
+      "knee pain aggravated by squatting",
+      "wrist or shoulder pain when holding a front load"
+    ],
+    "equipment": [
+      "dumbbell"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "reverse-lunge",
+    "name_en": "Reverse Lunge",
+    "name_ar": "الاندفاع للخلف",
+    "target_muscles": [
+      "quadriceps",
+      "glutes",
+      "hamstrings"
+    ],
+    "instructions_en": "Stand tall, step one foot back, and lower with control. Keep your front knee comfortable, then push through the front foot to return.",
+    "instructions_ar": "قف باستقامة، وخذ خطوة للخلف بإحدى القدمين ثم انخفض بتحكم. حافظ على راحة الركبة الأمامية، وادفع بالقدم الأمامية للعودة.",
+    "contraindications": [
+      "balance limitations",
+      "knee or hip pain aggravated by split stance"
+    ],
+    "equipment": [],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "dumbbell-romanian-deadlift",
+    "name_en": "Dumbbell Romanian Deadlift",
+    "name_ar": "الرفعة الرومانية بالدمبل",
+    "target_muscles": [
+      "hamstrings",
+      "glutes",
+      "back"
+    ],
+    "instructions_en": "Hold dumbbells by your sides. Soften your knees, hinge your hips back while keeping your back neutral, then stand by bringing your hips forward.",
+    "instructions_ar": "أمسك الدمبل بجانبك. اثنِ الركبتين قليلاً وادفع الوركين للخلف مع الحفاظ على استقامة الظهر، ثم قف بإعادة الوركين للأمام.",
+    "contraindications": [
+      "back pain aggravated by hip hinging",
+      "hamstring pain with stretching"
+    ],
+    "equipment": [
+      "dumbbells"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "glute-bridge",
+    "name_en": "Glute Bridge",
+    "name_ar": "رفع الحوض",
+    "target_muscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "instructions_en": "Lie on your back with knees bent and feet flat. Tighten your glutes and raise your hips until your body forms a comfortable line, then lower slowly.",
+    "instructions_ar": "استلقِ على ظهرك مع ثني الركبتين والقدمين على الأرض. شد عضلات المؤخرة وارفع الوركين حتى يستقيم الجسم براحة، ثم اخفضهما ببطء.",
+    "contraindications": [
+      "back pain aggravated by bridging",
+      "hip pain in the raised position"
+    ],
+    "equipment": [],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "leg-press",
+    "name_en": "Leg Press",
+    "name_ar": "ضغط الأرجل على الجهاز",
+    "target_muscles": [
+      "quadriceps",
+      "glutes",
+      "hamstrings"
+    ],
+    "instructions_en": "Sit with your back supported and feet on the platform. Lower the sled only as far as your hips and knees remain comfortable, then press without locking your knees.",
+    "instructions_ar": "اجلس مع إسناد ظهرك وضع قدميك على المنصة. اخفض المنصة ضمن مدى مريح للوركين والركبتين، ثم ادفع دون قفل الركبتين.",
+    "contraindications": [
+      "knee or hip pain aggravated by loaded bending",
+      "back pain when seated under load"
+    ],
+    "equipment": [
+      "leg press machine"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "standing-calf-raise",
+    "name_en": "Standing Calf Raise",
+    "name_ar": "رفع السمانة واقفاً",
+    "target_muscles": [
+      "calves"
+    ],
+    "instructions_en": "Stand with feet hip-width apart and hold support if needed. Rise onto the balls of your feet, pause briefly, then lower with control.",
+    "instructions_ar": "قف والقدمان بعرض الوركين واستند عند الحاجة. ارفع الكعبين للوقوف على مقدمة القدم، توقف قليلاً، ثم انزل بتحكم.",
+    "contraindications": [
+      "ankle or Achilles pain aggravated by heel raises",
+      "balance limitations without support"
+    ],
+    "equipment": [],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "push-up",
+    "name_en": "Push-Up",
+    "name_ar": "تمرين الضغط",
+    "target_muscles": [
+      "chest",
+      "shoulders",
+      "triceps",
+      "core"
+    ],
+    "instructions_en": "Place hands slightly wider than your shoulders. Keep your body in a steady line as you lower to a comfortable depth, then press away from the floor.",
+    "instructions_ar": "ضع يديك أوسع قليلاً من الكتفين. حافظ على استقامة الجسم أثناء النزول لمدى مريح، ثم ادفع الأرض بعيداً عنك.",
+    "contraindications": [
+      "wrist pain in an extended position",
+      "shoulder pain during pressing"
+    ],
+    "equipment": [],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "dumbbell-bench-press",
+    "name_en": "Dumbbell Bench Press",
+    "name_ar": "ضغط الصدر بالدمبل",
+    "target_muscles": [
+      "chest",
+      "shoulders",
+      "triceps"
+    ],
+    "instructions_en": "Lie on a bench with dumbbells over your chest. Lower them with elbows at a comfortable angle, then press up smoothly without bouncing.",
+    "instructions_ar": "استلقِ على المقعد والدمبل فوق الصدر. اخفضهما مع زاوية مريحة للمرفقين، ثم ادفع بسلاسة دون ارتداد.",
+    "contraindications": [
+      "shoulder pain aggravated by pressing",
+      "wrist pain when holding dumbbells"
+    ],
+    "equipment": [
+      "bench",
+      "dumbbells"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "incline-dumbbell-press",
+    "name_en": "Incline Dumbbell Press",
+    "name_ar": "ضغط الصدر المائل بالدمبل",
+    "target_muscles": [
+      "upper chest",
+      "shoulders",
+      "triceps"
+    ],
+    "instructions_en": "Set a bench to a gentle incline and hold dumbbells over your upper chest. Lower within a comfortable range and press upward with control.",
+    "instructions_ar": "اضبط المقعد على ميل بسيط وأمسك الدمبل فوق أعلى الصدر. اخفضهما ضمن مدى مريح ثم ادفع للأعلى بتحكم.",
+    "contraindications": [
+      "shoulder pain aggravated by overhead or inclined pressing",
+      "wrist pain when gripping"
+    ],
+    "equipment": [
+      "incline bench",
+      "dumbbells"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "seated-cable-row",
+    "name_en": "Seated Cable Row",
+    "name_ar": "التجديف بالكابل جالساً",
+    "target_muscles": [
+      "upper back",
+      "lats",
+      "biceps"
+    ],
+    "instructions_en": "Sit tall with knees softly bent. Pull the handle toward your midsection while drawing your shoulder blades back, then return slowly.",
+    "instructions_ar": "اجلس باستقامة مع ثني بسيط للركبتين. اسحب المقبض نحو منتصف الجسم مع إرجاع لوحي الكتف، ثم أعده ببطء.",
+    "contraindications": [
+      "back pain aggravated by seated pulling",
+      "shoulder pain during rowing"
+    ],
+    "equipment": [
+      "cable machine"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "one-arm-dumbbell-row",
+    "name_en": "One-Arm Dumbbell Row",
+    "name_ar": "التجديف بالدمبل بذراع واحدة",
+    "target_muscles": [
+      "lats",
+      "upper back",
+      "biceps"
+    ],
+    "instructions_en": "Support one hand on a bench and keep your back neutral. Pull the dumbbell toward your hip, then lower it slowly without twisting.",
+    "instructions_ar": "اسند إحدى يديك على المقعد وحافظ على استقامة ظهرك. اسحب الدمبل نحو الورك ثم اخفضه ببطء دون لف الجذع.",
+    "contraindications": [
+      "back pain aggravated by bent-over positions",
+      "shoulder pain during pulling"
+    ],
+    "equipment": [
+      "dumbbell",
+      "bench"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "lat-pulldown",
+    "name_en": "Lat Pulldown",
+    "name_ar": "السحب العلوي بالكابل",
+    "target_muscles": [
+      "lats",
+      "upper back",
+      "biceps"
+    ],
+    "instructions_en": "Sit with thighs secured and take a comfortable grip. Pull the bar toward your upper chest without leaning back sharply, then return with control.",
+    "instructions_ar": "اجلس وثبّت الفخذين واختر قبضة مريحة. اسحب البار نحو أعلى الصدر دون الميل للخلف كثيراً، ثم أعده بتحكم.",
+    "contraindications": [
+      "shoulder pain during overhead reaching or pulling",
+      "elbow pain aggravated by gripping"
+    ],
+    "equipment": [
+      "lat pulldown machine"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "dumbbell-overhead-press",
+    "name_en": "Dumbbell Overhead Press",
+    "name_ar": "ضغط الكتف بالدمبل فوق الرأس",
+    "target_muscles": [
+      "shoulders",
+      "triceps",
+      "core"
+    ],
+    "instructions_en": "Stand or sit with dumbbells near shoulder height. Brace gently and press overhead only through a pain-free range, then lower slowly.",
+    "instructions_ar": "قف أو اجلس والدمبل قرب مستوى الكتفين. ثبّت الجذع برفق وادفع فوق الرأس ضمن مدى خالٍ من الألم، ثم اخفض ببطء.",
+    "contraindications": [
+      "shoulder pain with overhead movement",
+      "back pain worsened by standing overhead work"
+    ],
+    "equipment": [
+      "dumbbells"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "dumbbell-lateral-raise",
+    "name_en": "Dumbbell Lateral Raise",
+    "name_ar": "الرفع الجانبي بالدمبل",
+    "target_muscles": [
+      "shoulders"
+    ],
+    "instructions_en": "Hold light dumbbells by your sides. Raise your arms slightly forward to a comfortable height with soft elbows, then lower slowly.",
+    "instructions_ar": "أمسك دمبل خفيفاً بجانبك. ارفع الذراعين قليلاً إلى الأمام حتى ارتفاع مريح مع ثني بسيط للمرفقين، ثم اخفضهما ببطء.",
+    "contraindications": [
+      "shoulder pain during arm elevation",
+      "neck pain aggravated by shoulder loading"
+    ],
+    "equipment": [
+      "dumbbells"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "face-pull",
+    "name_en": "Cable Face Pull",
+    "name_ar": "سحب الكابل نحو الوجه",
+    "target_muscles": [
+      "rear shoulders",
+      "upper back"
+    ],
+    "instructions_en": "Set a cable near face height and hold the rope. Pull toward your face with elbows comfortably out, then return without shrugging.",
+    "instructions_ar": "اضبط الكابل قرب مستوى الوجه وأمسك الحبل. اسحب نحو الوجه مع فتح المرفقين براحة، ثم أعده دون رفع الكتفين.",
+    "contraindications": [
+      "shoulder pain during external rotation",
+      "elbow pain aggravated by pulling"
+    ],
+    "equipment": [
+      "cable machine",
+      "rope attachment"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "barbell-deadlift",
+    "name_en": "Barbell Deadlift",
+    "name_ar": "الرفعة المميتة بالبار",
+    "target_muscles": [
+      "glutes",
+      "hamstrings",
+      "back",
+      "core"
+    ],
+    "instructions_en": "Stand with the bar over mid-foot. Hinge at your hips, keep the bar close and your spine neutral, then stand by pushing through the floor.",
+    "instructions_ar": "قف والبار فوق منتصف القدم. ادفع الوركين للخلف وأبقِ البار قريباً والظهر محايداً، ثم قف بدفع الأرض بقدميك.",
+    "contraindications": [
+      "back pain aggravated by lifting from the floor",
+      "hip or hamstring pain during hinging"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates"
+    ],
+    "difficulty": "intermediate"
+  },
+  {
+    "slug": "dumbbell-biceps-curl",
+    "name_en": "Dumbbell Biceps Curl",
+    "name_ar": "ثني الذراع بالدمبل",
+    "target_muscles": [
+      "biceps",
+      "forearms"
+    ],
+    "instructions_en": "Stand tall with elbows near your sides. Curl the dumbbells without swinging, pause briefly, and lower with control.",
+    "instructions_ar": "قف باستقامة وأبقِ المرفقين قرب الجانبين. اثنِ الذراعين دون تأرجح، توقف قليلاً، ثم اخفض الدمبل بتحكم.",
+    "contraindications": [
+      "elbow or wrist pain aggravated by curling",
+      "shoulder pain from swinging the arm"
+    ],
+    "equipment": [
+      "dumbbells"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "cable-triceps-pressdown",
+    "name_en": "Cable Triceps Pressdown",
+    "name_ar": "مد الذراع بالكابل للأسفل",
+    "target_muscles": [
+      "triceps"
+    ],
+    "instructions_en": "Stand facing the cable with elbows tucked by your sides. Press the handle down until your arms are comfortably straight, then return slowly.",
+    "instructions_ar": "قف أمام الكابل وأبقِ المرفقين بجانبك. ادفع المقبض للأسفل حتى تستقيم الذراعان براحة، ثم أعده ببطء.",
+    "contraindications": [
+      "elbow pain aggravated by pressing",
+      "shoulder pain while holding the arm at your side"
+    ],
+    "equipment": [
+      "cable machine"
+    ],
+    "difficulty": "beginner"
+  },
+  {
+    "slug": "front-plank",
+    "name_en": "Front Plank",
+    "name_ar": "بلانك أمامي",
+    "target_muscles": [
+      "core",
+      "shoulders"
+    ],
+    "instructions_en": "Rest on your forearms and toes or knees. Keep your body steady and breathe normally; stop before your lower back sags.",
+    "instructions_ar": "استند على الساعدين وأصابع القدمين أو الركبتين. حافظ على ثبات الجسم وتنفس طبيعياً، وتوقف قبل هبوط أسفل الظهر.",
+    "contraindications": [
+      "wrist or shoulder pain when using an extended-arm variation",
+      "back pain aggravated by holding a plank"
+    ],
+    "equipment": [],
+    "difficulty": "beginner"
+  }
+]

@@ -1,0 +1,136 @@
+import { z } from "zod";
+
+const shortText = z.string().trim().min(1).max(200);
+
+export const generatePlanInput = z.object({
+  metrics: z.object({
+    age: z.number().int().min(18).max(100),
+    height_cm: z.number().min(100).max(250),
+    weight_kg: z.number().min(30).max(350),
+    experience: z.enum(["beginner", "intermediate", "advanced"]),
+    sex: z.enum(["female", "male", "unspecified"]).optional(),
+  }).strict(),
+  goal: z.enum(["muscle_gain", "fat_loss", "strength", "general_fitness"]),
+  injuries: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  equipment: z.array(shortText).max(20).default([]),
+  days_per_week: z.number().int().min(1).max(7).default(3),
+  session_minutes: z.number().int().min(15).max(120).default(60),
+  language: z.enum(["en", "ar"]).default("en"),
+}).strict();
+
+export const coachInput = z.object({
+  question: z.string().trim().min(3).max(2_000),
+  language: z.enum(["en", "ar"]).default("en"),
+}).strict();
+
+export const generatedPlan = z.object({
+  title: z.string().trim().min(1).max(160),
+  summary: z.string().trim().min(1).max(2_000),
+  days: z.array(z.object({
+    day: z.number().int().min(1).max(7),
+    name: shortText,
+    exercises: z.array(z.object({
+      exercise_id: z.string().uuid(),
+      sets: z.number().int().min(1).max(8),
+      reps_min: z.number().int().min(1).max(50),
+      reps_max: z.number().int().min(1).max(50),
+      rest_seconds: z.number().int().min(15).max(300),
+      notes: z.string().trim().max(600),
+    }).strict()).min(1).max(12),
+  }).strict()).min(1).max(7),
+  notes: z.array(z.string().trim().min(1).max(600)).max(12),
+  source_ids: z.array(z.string().uuid()).min(1).max(8),
+}).strict();
+
+export const generatedCoachAnswer = z.object({
+  answer: z.string().trim().min(1).max(8_000),
+  source_ids: z.array(z.string().uuid()).min(1).max(6),
+}).strict();
+
+const ragDocument = z.object({
+  id: z.string().uuid(),
+  title: z.string().max(1_000),
+  content: z.string().max(100_000),
+  source: z.string().max(2_000),
+  source_url: z.string().nullable(),
+  similarity: z.number().finite().optional(),
+}).passthrough();
+
+const curatedRagDocument = z.object({
+  id: z.string().uuid(),
+  title: z.string().max(1_000),
+  content_en: z.string().max(100_000),
+  content_ar: z.string().max(100_000).nullable(),
+  citation_label: z.string().max(2_000).nullable(),
+  authors_or_org: z.string().max(2_000).nullable(),
+  source_url: z.string().nullable(),
+  similarity: z.number().finite().optional(),
+}).passthrough().transform((document) => ({
+  id: document.id,
+  title: document.title,
+  content: `${document.content_en}\n${document.content_ar ?? ""}`,
+  source: document.citation_label ?? document.authors_or_org ?? document.title,
+  source_url: document.source_url,
+  similarity: document.similarity,
+}));
+
+export const ragDocuments = z.array(z.union([ragDocument, curatedRagDocument])).max(8);
+
+export const exerciseCatalog = z.array(z.object({
+  id: z.string().uuid(),
+  name_en: z.string().max(500),
+  name_ar: z.string().max(500),
+  target_muscles: z.array(z.string()),
+  contraindications: z.array(z.string()),
+  equipment: z.array(z.string()),
+  difficulty: z.enum(["beginner", "intermediate", "advanced"]),
+}).strict()).max(120);
+
+export type PlanInput = z.infer<typeof generatePlanInput>;
+export type RagDocument = z.infer<typeof ragDocuments>[number];
+
+export const planResponseSchema = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    summary: { type: "STRING" },
+    days: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          day: { type: "INTEGER" },
+          name: { type: "STRING" },
+          exercises: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                exercise_id: { type: "STRING" },
+                sets: { type: "INTEGER" },
+                reps_min: { type: "INTEGER" },
+                reps_max: { type: "INTEGER" },
+                rest_seconds: { type: "INTEGER" },
+                notes: { type: "STRING" },
+              },
+              required: ["exercise_id", "sets", "reps_min", "reps_max", "rest_seconds", "notes"],
+            },
+          },
+        },
+        required: ["day", "name", "exercises"],
+      },
+    },
+    notes: { type: "ARRAY", items: { type: "STRING" } },
+    source_ids: { type: "ARRAY", items: { type: "STRING" } },
+  },
+  required: ["title", "summary", "days", "notes", "source_ids"],
+};
+
+export const coachResponseSchema = {
+  type: "OBJECT",
+  properties: {
+    answer: { type: "STRING" },
+    source_ids: { type: "ARRAY", items: { type: "STRING" } },
+  },
+  required: ["answer", "source_ids"],
+};
