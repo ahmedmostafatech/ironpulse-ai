@@ -1,4 +1,4 @@
-const SHELL_CACHE = "ironpulse-shell-v6";
+const SHELL_CACHE = "ironpulse-shell-v7";
 const FONT_CACHE = "ironpulse-fonts-v1";
 const FONT_STYLESHEET = "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap";
 const MEDIA_PREFIX = "ironpulse-media-";

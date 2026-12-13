@@ -38,7 +38,7 @@ export function LandingHero() {
       </div>
       <div className="hero-photo-panel">
         <img key={current.image} src={`/images/editorial/${current.image}.jpg`} alt={t(current.altEn, current.altAr)} fetchPriority="high" width="2200" height="2800" />
-        <div className="photo-index mono">{t("IRONPULSE / KINETIC LAB", "آيرون بالس / كينيتيك لاب")}<span>0{mode + 1} — 03</span></div>
+        <div className="photo-index">{t("IRONPULSE / KINETIC LAB", "آيرون بالس / كينيتيك لاب")}<bdi className="mono" dir="ltr">0{mode + 1} — 03</bdi></div>
         <div className="photo-caption"><span className="photo-caption-label mono">{t("BUILT FOR YOUR REAL LIFE", "تدريب يناسب حياتك")}</span><p>{t("More intention.", "هدف أوضح.")}<br /><strong>{t("Every session.", "كل جلسة.")}</strong></p><span className="photo-arrow"><MoveUpRight size={34} aria-hidden="true" /></span></div>
       </div>
     </section>

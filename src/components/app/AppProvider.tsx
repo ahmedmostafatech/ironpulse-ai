@@ -6,9 +6,9 @@ import { createClient } from "@/lib/supabase/browser";
 import { db, type WorkoutPlanRecord } from "@/lib/offline/db";
 import { setOfflineOwner } from "@/lib/offline/sync";
 import { defaultProfile, type AppProfile, type Language } from "@/lib/app/types";
+import { applyDisplayPreferences, displayDefaults, publicPreferences, type DisplayPreferences } from "@/lib/app/display-preferences";
 import { AppShell } from "./AppShell";
 
-type DisplayPreferences = Pick<AppProfile, "language" | "theme" | "senior_mode">;
 type ProfileSyncState = "idle" | "pending" | "syncing" | "offline" | "error";
 interface AppContextValue {
   userId: string | null;
@@ -28,7 +28,6 @@ export function useApp() {
   return context;
 }
 
-const displayDefaults: DisplayPreferences = { language: "ar", theme: "light", senior_mode: false };
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const boundedNumber = (value: unknown, min: number, max: number, integer = false): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value));
@@ -68,15 +67,6 @@ function displayOf(value: AppProfile): DisplayPreferences {
   return { language: value.language, theme: value.theme, senior_mode: value.senior_mode };
 }
 
-function publicPreferences(): DisplayPreferences {
-  try {
-    const data: unknown = JSON.parse(localStorage.getItem("ironpulse-display") ?? "{}");
-    if (!isObject(data)) return displayDefaults;
-    return { language: "ar",
-      theme: isTheme(data.theme) ? data.theme : "light", senior_mode: data.senior_mode === true };
-  } catch { return displayDefaults; }
-}
-
 function assertPatch(patch: Partial<AppProfile>, id: string | null) {
   const rules: Record<keyof AppProfile, (value: unknown) => boolean> = {
     user_id: (value) => value === (id ?? ""),
@@ -111,6 +101,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const publishDisplay = useCallback((value: DisplayPreferences) => {
     currentDisplay.current = value;
+    applyDisplayPreferences(value);
     if (mounted.current) setDisplay(value);
     try { localStorage.setItem("ironpulse-display", JSON.stringify(value)); } catch { /* The in-memory preference remains usable. */ }
   }, []);
@@ -358,13 +349,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
   }, [publishDisplay, publishProfile, syncProfile]);
-
-  useEffect(() => {
-    document.documentElement.lang = display.language;
-    document.documentElement.dir = display.language === "ar" ? "rtl" : "ltr";
-    document.documentElement.dataset.theme = display.theme;
-    document.documentElement.dataset.senior = String(display.senior_mode);
-  }, [display]);
 
   return <AppContext.Provider value={{ userId, ready, profile, language: display.language,
     senior: display.senior_mode, theme: display.theme, profileSyncState,

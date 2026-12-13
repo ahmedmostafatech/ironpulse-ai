@@ -59,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <a href="#main-content" className="skip-link">{t("Skip to content", "انتقل إلى المحتوى")}</a>
     <header className="site-header">
       <Link prefetch={false} href={userId ? "/dashboard" : "/"} className="wordmark" aria-label={t("IronPulse AI home", "آيرون بالس الرئيسية")}>
-        <span className="brand-mark"><Activity size={25} aria-hidden="true" /></span><bdi dir="ltr">IRONPULSE<span>AI</span></bdi>
+        <span className="brand-mark"><Activity size={25} aria-hidden="true" /></span><bdi lang="en" dir="ltr">IRONPULSE<span>AI</span></bdi>
       </Link>
       {userId ? <div className="account-controls" ref={menu} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
@@ -73,7 +73,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button type="button" className="utility" onClick={() => void preference({ theme: theme === "light" ? "dark" : "light" })}>{theme === "light" ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}{theme === "light" ? "تفعيل الوضع الداكن" : "تفعيل الوضع الفاتح"}</button>
           <button type="button" className="utility" disabled={signingOut} onClick={() => void signOut()}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button>
         </div>}
-      </div> : pathname !== "/login" && <Link prefetch={false} className="button button-primary header-signin" href="/login">{t("Get started", "ابدأ الآن")}</Link>}
+      </div> : <div className="site-nav">
+        <button type="button" className="utility" aria-label={theme === "dark" ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"} onClick={() => void preference({ theme: theme === "dark" ? "light" : "dark" })}>{theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}<span className="utility-label">{theme === "dark" ? "الوضع الفاتح" : "الوضع الداكن"}</span></button>
+        {pathname !== "/login" && <Link prefetch={false} className="button button-primary header-signin" href="/login">{t("Get started", "ابدأ الآن")}</Link>}
+      </div>}
     </header>
     {error && <p className="shell-error" role="alert">{error}</p>}
     {userId && (profileSyncState === "error" || profileSyncState === "offline") && <p className="shell-error" role="status">{profileSyncState === "offline" ? t("Profile changes are saved on this device and will sync when connected.", "تغييرات الملف محفوظة على هذا الجهاز وستتم مزامنتها عند الاتصال.") : t("Profile changes are saved on this device. Cloud sync is pending; check the profile migration and connection.", "تغييرات الملف محفوظة على هذا الجهاز. المزامنة السحابية معلقة؛ تحقق من الاتصال وإعدادات الملف.")}</p>}

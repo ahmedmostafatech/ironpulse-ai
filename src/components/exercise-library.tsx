@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ExerciseRecord, ExerciseDifficulty } from "@/lib/offline/db";
 import { exerciseFilterOptions, searchExercises } from "@/lib/offline/exercise-search";
+import { cn } from "@/lib/utils";
 
 interface MediaStatus {
   state: "idle" | "caching" | "ready" | "partial" | "unavailable" | "storage_full";
@@ -27,7 +28,7 @@ const labels = {
 };
 
 export function ExerciseLibrary() {
-  const [language, setLanguage] = useState<"en" | "ar">("en");
+  const [language, setLanguage] = useState<"en" | "ar">("ar");
   const [query, setQuery] = useState("");
   const [muscle, setMuscle] = useState("");
   const [equipment, setEquipment] = useState("");
@@ -43,7 +44,10 @@ export function ExerciseLibrary() {
   const closeDetails = useCallback(() => setSelected(null), []);
 
   useEffect(() => {
-    try { if (localStorage.getItem("ironpulse-library-language") === "ar") setLanguage("ar"); } catch { /* Storage may be unavailable. */ }
+    try {
+      const stored = localStorage.getItem("ironpulse-library-language");
+      if (stored === "en" || stored === "ar") setLanguage(stored);
+    } catch { /* Storage may be unavailable. */ }
     void exerciseFilterOptions().then(setOptions).catch(() => { setError(true); setLoading(false); });
     if (!("serviceWorker" in navigator)) return;
     const listener = (event: MessageEvent) => {
@@ -82,48 +86,48 @@ export function ExerciseLibrary() {
 
   const mediaMessage = media.state === "ready" ? t.ready : media.state === "caching" ? t.preparing
     : media.state === "storage_full" ? t.full : media.state === "partial" ? t.partial : t.unavailable;
-  const control = "min-h-12 w-full rounded-xl border border-zinc-600 bg-[#171a16] px-4 py-3 text-sm text-white focus-visible:outline-[#ccff00]";
+  const control = "min-h-12 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--ink)] focus-visible:outline-[var(--focus)]";
 
   return (
-    <main lang={language} dir={language === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-[#10130f] px-4 py-7 text-zinc-100 sm:px-8" style={{ fontFamily: language === "ar" ? '"IBM Plex Sans Arabic", Tahoma, sans-serif' : '"Plus Jakarta Sans", Arial, sans-serif' }}>
+    <main id="main-content" lang={language} dir={language === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-[var(--canvas)] px-4 py-7 text-[var(--ink)] sm:px-8" style={{ fontFamily: language === "ar" ? "var(--arabic)" : "var(--body)" }}>
       <div className="mx-auto max-w-7xl">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-700 pb-6">
-          <a href="/" className="flex min-h-12 items-center text-lg font-bold tracking-tight">IRONPULSE<span className="text-[#ccff00]"> / AI</span></a>
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-6">
+          <a href="/" className="flex min-h-12 items-center text-lg font-bold tracking-tight"><bdi lang="en" dir="ltr">IRONPULSE<span className="text-[var(--accent-ink)]"> / AI</span></bdi></a>
           <nav className="flex flex-wrap items-center gap-3" aria-label={t.library}>
-            <a href="/demo" className="inline-flex min-h-12 items-center rounded-xl border border-zinc-600 px-4 text-sm">{t.dashboard} ↗</a>
-            <button type="button" onClick={changeLanguage} className="min-h-12 rounded-xl bg-[#ccff00] px-4 font-semibold text-zinc-950" lang={language === "en" ? "ar" : "en"}>{language === "en" ? "العربية" : "English"}</button>
+            <a href="/demo" className="inline-flex min-h-12 items-center rounded-xl border border-[var(--line)] px-4 text-sm">{t.dashboard} ↗</a>
+            <button type="button" onClick={changeLanguage} className="min-h-12 rounded-xl bg-[var(--lime)] px-4 font-semibold text-[var(--on-accent)]" lang={language === "en" ? "ar" : "en"}>{language === "en" ? "العربية" : "English"}</button>
           </nav>
         </header>
         <section className="py-9 sm:py-12" aria-labelledby="library-title">
-          <p className="mb-3 font-mono text-xs uppercase tracking-widest text-[#ccff00]">KINETIC LAB / {t.library}</p>
-          <h1 id="library-title" className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">{t.title}</h1>
-          <p className="mt-4 max-w-2xl leading-7 text-zinc-300">{t.intro}</p>
-          <p className="mt-2 text-sm text-zinc-400">{t.offline}</p>
+          <p className="mb-3 text-xs text-[var(--accent-ink)]"><bdi lang="en" dir="ltr">KINETIC LAB</bdi> / {t.library}</p>
+          <h1 id="library-title" className={cn("text-4xl font-bold sm:text-5xl", language === "ar" ? "leading-relaxed tracking-normal" : "leading-tight tracking-tight")}>{t.title}</h1>
+          <p className="mt-4 max-w-2xl leading-7 text-[var(--muted)]">{t.intro}</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{t.offline}</p>
         </section>
-        <section aria-label={t.progress} className="mb-7 rounded-2xl border border-zinc-600 bg-[#1b2116] p-5">
+        <section aria-label={t.progress} className="mb-7 rounded-2xl border border-[var(--line)] bg-[var(--soft)] p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div role="status" aria-live="polite"><p className="font-semibold">{mediaMessage}</p>{media.total > 0 && <p className="mt-1 font-mono text-sm text-zinc-300"><bdi dir="ltr">{media.cached.toLocaleString()} / {media.total.toLocaleString()}</bdi> · {t.progress}</p>}</div>
-            {media.state !== "ready" && <button type="button" onClick={resumeMedia} className="min-h-12 rounded-xl border border-[#ccff00] px-4 text-sm font-semibold text-[#ccff00]">{t.retry}</button>}
+            <div role="status" aria-live="polite"><p className="font-semibold">{mediaMessage}</p>{media.total > 0 && <p className="mt-1 text-sm text-[var(--muted)]"><bdi className="mono" dir="ltr">{media.cached.toLocaleString()} / {media.total.toLocaleString()}</bdi> · {t.progress}</p>}</div>
+            {media.state !== "ready" && <button type="button" onClick={resumeMedia} className="min-h-12 rounded-xl border border-[var(--accent-ink)] px-4 text-sm font-semibold text-[var(--accent-ink)]">{t.retry}</button>}
           </div>
-          {media.total > 0 && <progress className="mt-4 h-2 w-full accent-[#ccff00]" value={media.cached} max={media.total} aria-label={t.progress} />}
+          {media.total > 0 && <progress className="mt-4 h-2 w-full accent-[var(--accent-ink)]" value={media.cached} max={media.total} aria-label={t.progress} />}
         </section>
         <section aria-label={t.search} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block text-sm text-zinc-300">{t.search}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={language === "en" ? "Bench press, chest, dumbbell…" : "صدر، دمبل، Bench Press…"} className={`${control} mt-2`} /></label>
-          <label className="block text-sm text-zinc-300">{t.muscle}<select value={muscle} onChange={(event) => setMuscle(event.target.value)} className={`${control} mt-2`}><option value="">{t.all}</option>{options.muscles.map((value) => <option key={value} value={value}>{language === "ar" ? options.muscleLabels[value] ?? value : value}</option>)}</select></label>
-          <label className="block text-sm text-zinc-300">{t.equipment}<select value={equipment} onChange={(event) => setEquipment(event.target.value)} className={`${control} mt-2`}><option value="">{t.all}</option>{options.equipment.map((value) => <option key={value} value={value}>{language === "ar" ? options.equipmentLabels[value] ?? value : value}</option>)}</select></label>
-          <label className="block text-sm text-zinc-300">{t.difficulty}<select value={difficulty} onChange={(event) => setDifficulty(event.target.value as ExerciseDifficulty | "")} className={`${control} mt-2`}><option value="">{t.all}</option>{(["beginner", "intermediate", "advanced"] as const).map((value) => <option key={value} value={value}>{t[value]}</option>)}</select></label>
+          <label className="block text-sm text-[var(--muted)]">{t.search}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={language === "en" ? "Bench press, chest, dumbbell…" : "صدر، دمبل، Bench Press…"} className={`${control} mt-2`} /></label>
+          <label className="block text-sm text-[var(--muted)]">{t.muscle}<select value={muscle} onChange={(event) => setMuscle(event.target.value)} className={`${control} mt-2`}><option value="">{t.all}</option>{options.muscles.map((value) => <option key={value} value={value}>{language === "ar" ? options.muscleLabels[value] ?? value : value}</option>)}</select></label>
+          <label className="block text-sm text-[var(--muted)]">{t.equipment}<select value={equipment} onChange={(event) => setEquipment(event.target.value)} className={`${control} mt-2`}><option value="">{t.all}</option>{options.equipment.map((value) => <option key={value} value={value}>{language === "ar" ? options.equipmentLabels[value] ?? value : value}</option>)}</select></label>
+          <label className="block text-sm text-[var(--muted)]">{t.difficulty}<select value={difficulty} onChange={(event) => setDifficulty(event.target.value as ExerciseDifficulty | "")} className={`${control} mt-2`}><option value="">{t.all}</option>{(["beginner", "intermediate", "advanced"] as const).map((value) => <option key={value} value={value}>{t[value]}</option>)}</select></label>
         </section>
-        <div className="flex flex-wrap items-center justify-between gap-3 py-5 text-sm text-zinc-300" role="status"><p>{loading ? t.loading : <><bdi className="font-mono" dir="ltr">{exercises.length} / {options.count}</bdi> {t.results}</>}</p><a className="min-h-11 py-3 underline underline-offset-4" href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">free-exercise-db · Unlicense</a></div>
-        {error ? <p role="alert" className="rounded-xl border border-amber-500 p-5">{t.error}</p> : !loading && !exercises.length ? <p className="py-12">{t.empty}</p> : (
+        <div className="flex flex-wrap items-center justify-between gap-3 py-5 text-sm text-[var(--muted)]" role="status"><p>{loading ? t.loading : <><bdi className="mono" dir="ltr">{exercises.length} / {options.count}</bdi> {t.results}</>}</p><a className="min-h-11 py-3 underline underline-offset-4" href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer" lang="en" dir="ltr">free-exercise-db · Unlicense</a></div>
+        {error ? <p role="alert" className="rounded-xl border border-[var(--warning)] p-5">{t.error}</p> : !loading && !exercises.length ? <p className="py-12">{t.empty}</p> : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {exercises.slice(0, shown).map((exercise) => <article key={exercise.id} className="overflow-hidden rounded-2xl border border-zinc-700 bg-[#171a16]">
-              {exercise.image_urls?.[0] ? <img src={exercise.image_urls[0]} alt={`${exercise.name_en} — ${t.start}`} loading="lazy" decoding="async" className="aspect-[4/3] w-full bg-white object-contain" /> : <div className="flex aspect-[4/3] items-center justify-center bg-zinc-800 p-6 text-center text-sm text-zinc-300">{t.noImages}</div>}
-              <div className="p-5"><p className="text-xs text-[#ccff00]">{language === "ar" ? exercise.primary_muscle_ar ?? exercise.primary_muscle : exercise.primary_muscle} · {t[exercise.difficulty]}</p><h2 className="mt-2 min-h-14 text-lg font-semibold leading-7"><bdi dir="ltr" lang="en">{exercise.name_en}</bdi></h2>{language === "ar" && <p className="mt-2 text-sm text-zinc-300">{exercise.name_ar}</p>}<p className="mt-2 truncate text-xs text-zinc-400">{(language === "ar" ? exercise.equipment_ar ?? exercise.equipment : exercise.equipment).join(" · ")}</p><button type="button" onClick={() => setSelected(exercise)} className="mt-4 min-h-12 w-full rounded-xl border border-zinc-500 px-4 text-sm font-semibold hover:border-[#ccff00]">{t.instructions} ↗</button></div>
+            {exercises.slice(0, shown).map((exercise) => <article key={exercise.id} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+              {exercise.image_urls?.[0] ? <img src={exercise.image_urls[0]} alt={`${exercise.name_en} — ${t.start}`} loading="lazy" decoding="async" className="aspect-[4/3] w-full bg-white object-contain" /> : <div className="flex aspect-[4/3] items-center justify-center bg-[var(--soft)] p-6 text-center text-sm text-[var(--muted)]">{t.noImages}</div>}
+              <div className="p-5"><p className="text-xs text-[var(--accent-ink)]">{language === "ar" ? exercise.primary_muscle_ar ?? exercise.primary_muscle : exercise.primary_muscle} · {t[exercise.difficulty]}</p><h2 className="mt-2 min-h-14 text-lg font-semibold leading-7"><bdi dir="ltr" lang="en">{exercise.name_en}</bdi></h2>{language === "ar" && <p className="mt-2 text-sm text-[var(--muted)]">{exercise.name_ar}</p>}<p className="mt-2 truncate text-xs text-[var(--muted)]">{(language === "ar" ? exercise.equipment_ar ?? exercise.equipment : exercise.equipment).join(" · ")}</p><button type="button" onClick={() => setSelected(exercise)} className="mt-4 min-h-12 w-full rounded-xl border border-[var(--line)] px-4 text-sm font-semibold hover:border-[var(--accent-ink)]">{t.instructions} ↗</button></div>
             </article>)}
           </div>
         )}
-        {shown < exercises.length && <button type="button" onClick={() => setShown(shown + 24)} className="mx-auto my-8 block min-h-12 rounded-xl bg-[#ccff00] px-7 font-semibold text-zinc-950">{t.more}</button>}
-        <p className="my-8 max-w-3xl text-sm leading-7 text-zinc-400">{t.sample}</p>
+        {shown < exercises.length && <button type="button" onClick={() => setShown(shown + 24)} className="mx-auto my-8 block min-h-12 rounded-xl bg-[var(--lime)] px-7 font-semibold text-[var(--on-accent)]">{t.more}</button>}
+        <p className="my-8 max-w-3xl text-sm leading-7 text-[var(--muted)]">{t.sample}</p>
       </div>
       {selected && <ExerciseDetails exercise={selected} language={language} onClose={closeDetails} />}
     </main>
@@ -140,13 +144,13 @@ function ExerciseDetails({ exercise, language, onClose }: { exercise: ExerciseRe
     dialog.addEventListener("cancel", cancel);
     return () => { dialog.removeEventListener("cancel", cancel); dialog.close(); active?.focus(); };
   }, [onClose]);
-  return <dialog id="exercise-details" aria-labelledby="detail-name" dir={language === "ar" ? "rtl" : "ltr"} className="fixed m-auto max-h-[90dvh] w-[min(94vw,900px)] overflow-y-auto rounded-2xl border border-zinc-600 bg-[#171a16] p-5 text-zinc-100 backdrop:bg-black/75 sm:p-8" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); if (event.target === event.currentTarget && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) onClose(); }}>
-    <header className="mb-6 flex items-start justify-between gap-4"><div><p className="text-xs text-[#ccff00]">{t.selected}</p><h2 id="detail-name" className="mt-2 text-2xl font-semibold"><bdi lang="en" dir="ltr">{exercise.name_en}</bdi></h2>{language === "ar" && <p className="mt-2 text-zinc-300">{exercise.name_ar}</p>}</div><button autoFocus type="button" onClick={onClose} aria-label={t.close} className="min-h-12 min-w-12 rounded-xl border border-zinc-500 text-xl">×</button></header>
-    <div className="grid gap-4 sm:grid-cols-2">{exercise.image_urls?.map((src, index) => <figure key={src}><img src={src} alt={`${exercise.name_en} — ${index === 0 ? t.start : t.finish}`} className="aspect-[4/3] w-full rounded-xl bg-white object-contain" /><figcaption className="mt-2 text-sm text-zinc-300">{index === 0 ? t.start : t.finish}</figcaption></figure>)}</div>
-    {!exercise.image_urls?.length && <p className="my-5 text-zinc-300">{t.noImages}</p>}
-    <h3 className="mb-3 mt-7 font-semibold">{t.instructions}</h3><p className="whitespace-pre-line text-sm leading-8 text-zinc-200">{language === "ar" ? exercise.instructions_ar : exercise.instructions_en}</p>
-    {!!exercise.contraindications.length && <><h3 className="mb-2 mt-6 font-semibold">{t.injuries}</h3><p className="text-sm text-amber-200"><bdi dir="ltr">{exercise.contraindications.join(" · ")}</bdi></p></>}
-    {!!exercise.safe_alternatives?.length && <><h3 className="mb-2 mt-6 font-semibold">{t.alternative}</h3><p className="text-sm text-zinc-300">{exercise.safe_alternatives.map((slug) => slug.replaceAll("-", " ")).join(" · ")}</p></>}
-    <p className="mb-2 mt-6 text-xs leading-6 text-zinc-400">{t.sample}</p>
+  return <dialog id="exercise-details" aria-labelledby="detail-name" lang={language} dir={language === "ar" ? "rtl" : "ltr"} className="fixed m-auto max-h-[90dvh] w-[min(94vw,900px)] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 text-[var(--ink)] backdrop:bg-[var(--overlay)] sm:p-8" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); if (event.target === event.currentTarget && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) onClose(); }}>
+    <header className="mb-6 flex items-start justify-between gap-4"><div><p className="text-xs text-[var(--accent-ink)]">{t.selected}</p><h2 id="detail-name" className="mt-2 text-2xl font-semibold"><bdi lang="en" dir="ltr">{exercise.name_en}</bdi></h2>{language === "ar" && <p className="mt-2 text-[var(--muted)]">{exercise.name_ar}</p>}</div><button autoFocus type="button" onClick={onClose} aria-label={t.close} className="min-h-12 min-w-12 rounded-xl border border-[var(--line)] text-xl">×</button></header>
+    <div className="grid gap-4 sm:grid-cols-2">{exercise.image_urls?.map((src, index) => <figure key={src}><img src={src} alt={`${exercise.name_en} — ${index === 0 ? t.start : t.finish}`} className="aspect-[4/3] w-full rounded-xl bg-white object-contain" /><figcaption className="mt-2 text-sm text-[var(--muted)]">{index === 0 ? t.start : t.finish}</figcaption></figure>)}</div>
+    {!exercise.image_urls?.length && <p className="my-5 text-[var(--muted)]">{t.noImages}</p>}
+    <h3 className="mb-3 mt-7 font-semibold">{t.instructions}</h3><p className="whitespace-pre-line text-sm leading-8 text-[var(--ink)]">{language === "ar" ? exercise.instructions_ar : exercise.instructions_en}</p>
+    {!!exercise.contraindications.length && <><h3 className="mb-2 mt-6 font-semibold">{t.injuries}</h3><p className="text-sm text-[var(--warning)]"><bdi lang="en" dir="ltr">{exercise.contraindications.join(" · ")}</bdi></p></>}
+    {!!exercise.safe_alternatives?.length && <><h3 className="mb-2 mt-6 font-semibold">{t.alternative}</h3><p lang="en" dir="ltr" className="text-sm text-[var(--muted)]">{exercise.safe_alternatives.map((slug) => slug.replaceAll("-", " ")).join(" · ")}</p></>}
+    <p className="mb-2 mt-6 text-xs leading-6 text-[var(--muted)]">{t.sample}</p>
   </dialog>;
 }

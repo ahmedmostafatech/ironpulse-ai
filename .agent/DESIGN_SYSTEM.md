@@ -5,7 +5,10 @@ Electric Lime accent, bilingual typography, and an accessible Senior Mode.
 
 ## Visual language
 
-Use a warm, lightly gridded canvas with graphite surfaces for the live workout.
+The production app defaults to a graphite, lightly gridded canvas with Electric
+Lime actions. Offer the warm light canvas as a saved preference. Keep the live
+workout, timer, and photo panels dark in both themes. The standalone visual
+prototype in `demo/ui-preview.html` retains its original warm canvas.
 Build an asymmetric bento grid with clear hierarchy: today's training first,
 the rest timer second, then muscle selection, daily habits, and coach guidance.
 Use restrained borders, generous whitespace, 12–20 px corner radii, and technical
@@ -22,12 +25,43 @@ asset provenance and show an explicit state when source photography is absent.
 | Electric Lime | `#CCFF00` | Primary actions, active muscles, progress, focus |
 | Graphite | `#171A16` | Live session and dark surfaces |
 | Primary ink | `#1B2019` | Text on light surfaces |
-| Warm canvas | `#F5F5F0` | Default page background |
+| Warm canvas | `#F5F5F0` | Light theme page background |
 | Paper | `#FFFFFF` | Light card surfaces |
 | Secondary ink | `#626B5B` | Supporting copy on light surfaces |
 | Light border | `#DFE2D9` | Card and section boundaries |
 | Ice surface | `#EEF2F4` | Hydration card |
 | Water ink | `#244E6B` | Hydration values and actions |
+
+Phase 1A production tokens live in `src/app/tokens.css`, imported by
+`src/app/globals.css`. Components use semantic variables rather than palette
+literals. Tailwind's background, foreground, surface, muted, border, accent,
+sans, and mono tokens map to these same variables through `@theme inline`.
+
+| Semantic token | Dark default | Light preference |
+| --- | --- | --- |
+| `--canvas` | `#171A16` | `#F5F5F0` |
+| `--surface` | `#22271F` | `#FFFFFF` |
+| `--ink` | `#F5F5F0` | `#1B2019` |
+| `--muted` | `#BAC4B0` | `#626B5B` |
+| `--line` | `#424B3A` | `#DFE2D9` |
+| `--soft` | `#2D3428` | `#EFF1E9` |
+| `--accent-ink` | `#CCFF00` | `#536600` |
+| `--focus` | `#CCFF00` | `#6A8000` |
+| `--water-surface` | `#1A2C35` | `#EEF2F4` |
+| `--water-ink` | `#B5DCF5` | `#244E6B` |
+| `--danger` | `#FFB4A6` | `#9D2E20` |
+
+Use `--lime` fills with `--on-accent` text. Use `--accent-ink` for accent text
+that must adapt to a light surface. Photo and gym panels use `--inverse-*`
+tokens, with a white image matte retained for the source exercise photographs.
+Senior Mode overrides the same tokens, raises the root text size to 20 px and
+the shared minimum touch target to 56 px, and supports both themes.
+
+`src/lib/app/display-preferences.ts` validates the device's saved appearance.
+The root layout runs its static bootstrap with the middleware's CSP nonce
+before paint. Invalid or inaccessible storage falls back to Arabic, RTL, dark
+mode. Apply preferences immediately when they change and update the browser's
+theme-color metadata. Keep the manifest's splash colors aligned to dark defaults.
 
 Pair lime fills with graphite text; lime text belongs on dark surfaces. Never
 use color alone to communicate completion, selection, or injury information.
@@ -60,6 +94,9 @@ Use logical spacing and alignment properties so cards and navigation mirror
 naturally. Arabic uses its own font without stretched letter spacing.
 Keep numbers, time values, units, and English terms in explicitly isolated LTR
 runs, including terms such as RPE, Creatine 5g, and Progressive Overload.
+Use `.mono` only for numeric data and technical units; English exercise names
+and prose use `lang="en"` with the Latin interface font. Keep Arabic labels
+outside numeric LTR runs and remove tracking from translated metadata.
 
 ```html
 <p lang="ar" dir="rtl">
@@ -113,7 +150,7 @@ Tablet reduces the number of columns; mobile uses a natural single-column flow.
 Use `minmax(0, 1fr)`, wrapping controls, and logical CSS dimensions to prevent
 overflow. Do not depend on hover to discover actions.
 
-The standalone source of truth is `demo/ui-preview.html`. The Next.js `/demo`
+The standalone prototype source is `demo/ui-preview.html`. The Next.js `/demo`
 route serves the same document with a fresh CSP script nonce and UTF-8 headers.
 Allow the Google Fonts stylesheet and font origins in that route's CSP. Keep
 the preview usable through `file://` without a backend or build step; offline

@@ -1,0 +1,98 @@
+/* Phase 1A: semantic colors, typography, and shared dimensions. */
+:root {
+  color-scheme: dark;
+  --canvas: #171a16;
+  --surface: #22271f;
+  --surface-raised: #2d3428;
+  --surface-hover: #353f2c;
+  --ink: #f5f5f0;
+  --muted: #bac4b0;
+  --line: #424b3a;
+  --soft: #2d3428;
+  --lime: #ccff00;
+  --on-accent: #171a16;
+  --accent-ink: #ccff00;
+  --focus: #ccff00;
+  --water-surface: #1a2c35;
+  --water-ink: #b5dcf5;
+  --danger: #ffb4a6;
+  --danger-surface: #3b2522;
+  --warning: #f5d58a;
+  --success: #c7e79b;
+  --success-surface: #29371d;
+  --overlay: #080b08b3;
+  --shadow: #0006;
+
+  /* Photo and gym panels retain the same dark palette in both themes. */
+  --inverse-surface: #171a16;
+  --inverse-ink: #f5f5f0;
+  --inverse-muted: #c1c9b9;
+  --inverse-line: #64715b;
+  --graphite: var(--inverse-surface);
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --border: var(--line);
+  --accent: var(--lime);
+
+  --body: "Plus Jakarta Sans", Arial, sans-serif;
+  --arabic: "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+  --mono: "JetBrains Mono", Consolas, monospace;
+  --radius-control: 9px;
+  --radius-panel: 18px;
+  --target-min: 44px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f5f5f0;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #e8ecdf;
+  --ink: #1b2019;
+  --muted: #626b5b;
+  --line: #dfe2d9;
+  --soft: #eff1e9;
+  --accent-ink: #536600;
+  --focus: #6a8000;
+  --water-surface: #eef2f4;
+  --water-ink: #244e6b;
+  --danger: #9d2e20;
+  --danger-surface: #fff0ec;
+  --warning: #795000;
+  --success: #395518;
+  --success-surface: #edf5e2;
+  --overlay: #171a1699;
+  --shadow: #0002;
+}
+
+:root[data-senior="true"] {
+  --target-min: 56px;
+  --ink: #ffffff;
+  --canvas: #11140f;
+  --surface: #1c2118;
+  --surface-raised: #2b3423;
+  --muted: #e0e7d7;
+  --line: #9ca88c;
+  --soft: #2b3423;
+}
+
+:root[data-senior="true"][data-theme="light"] {
+  --ink: #111111;
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --muted: #30362b;
+  --line: #949d8b;
+  --soft: #eef1e6;
+}
+
+@theme inline {
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-border: var(--line);
+  --color-accent: var(--lime);
+  --font-sans: var(--body);
+  --font-mono: var(--mono);
+}

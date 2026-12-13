@@ -7,9 +7,9 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#F5F5F0",
-  "theme_color": "#F5F5F0",
-  "lang": "en",
-  "dir": "auto",
+  "background_color": "#171A16",
+  "theme_color": "#171A16",
+  "lang": "ar",
+  "dir": "rtl",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

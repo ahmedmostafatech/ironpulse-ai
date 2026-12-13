@@ -19,7 +19,7 @@ export interface AppProfile {
 export const defaultProfile: AppProfile = {
   user_id: "", display_name: "Athlete", family_role: "adult", age: 28,
   height_cm: 175, weight_kg: 75, goal: "muscle_gain", days_per_week: 3,
-  injuries: [], medical_notes: "", senior_mode: false, theme: "light",
+  injuries: [], medical_notes: "", senior_mode: false, theme: "dark",
   language: "ar", onboarding_completed: false,
 };
 

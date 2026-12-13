@@ -1,6 +1,6 @@
 # IronPulse AI
 
-IronPulse AI is an offline-first Next.js training application. The `feat/app-integration` branch connects the Kinetic Lab interface to Google OAuth, personalized plan generation, owner-scoped Supabase data, and Dexie with background synchronization.
+IronPulse AI is an offline-first Next.js training application. The Kinetic Lab interface connects Google OAuth, personalized plan generation, owner-scoped Supabase data, and Dexie with background synchronization.
 
 The production routes are `/` (Train / Recover / Fuel landing and Google sign-in), `/onboarding` (four-step family and health wizard), `/dashboard` (readiness, workouts and daily habits), `/workout/[id]` (set logging, screened swaps and rest timer), and `/exercises` (searchable bilingual exercise library). The coach drawer calls `/api/ai/coach` and saves cited answers for offline reuse. Readiness is a local self check-in, not a medical measurement.
 
@@ -13,7 +13,9 @@ The repository includes 886 exercise records and 1,746 verified local start/end 
 
 The **Kinetic Lab** demo uses Electric Lime (`#CCFF00`), IBM Plex Sans Arabic, Plus Jakarta Sans, and JetBrains Mono. Its responsive bento grid includes a live workout and rest timer, an interactive muscle map, daily water and creatine trackers, and a sample AI Coach drawer. Switch between English and Arabic or enable the larger, high-contrast Senior Mode. Preferences and training interactions persist in that browser. Coaching uses local sample responses; hosted sign-in opens the app's `/login` page.
 
-The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load from their CDN when connected; system font fallbacks keep the interface usable offline.
+Phase 1A supplies the production app's dark theme and Arabic RTL defaults. Shared semantic colors, font stacks, radii, and control sizes live in [`src/app/tokens.css`](src/app/tokens.css). Saved light/dark and Senior Mode preferences apply before paint through a CSP-nonced bootstrap and persist on the device; the theme control is available before sign-in and in the account menu. IBM Plex Sans Arabic renders Arabic copy with natural spacing and generous line height, Plus Jakarta Sans renders explicit English text, and JetBrains Mono renders numeric data. Cards, inputs, dialogs, hydration, status messages, and the exercise library share the same theme tokens. The PWA shell and browser theme color follow the new defaults.
+
+The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load from their CDN when connected; the service worker caches font stylesheets and bytes for offline use, with system fallbacks if unavailable. The standalone `/demo` remains the original bilingual visual prototype.
 
 ## Local setup
 
@@ -56,6 +58,7 @@ Senior profiles enable larger high-contrast controls. Youth plans use screened b
 ```powershell
 npm run build
 npx tsc --noEmit
+node --test src/lib/app/display-preferences.test.cjs
 npm run media:verify
 node --test src/app/api/ai/_lib/api-security.test.cjs
 npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/sync-engine.test.cjs
