@@ -76,7 +76,12 @@ export async function GET(request: NextRequest) {
             avatar_url: avatarUrl(user.user_metadata?.avatar_url ?? user.user_metadata?.picture),
           }, { onConflict: "user_id", ignoreDuplicates: true });
 
-          if (!profileError) return redirect(new URL(nextPath, origin));
+          if (!profileError) {
+            const { data: profile } = await supabase.from("profiles").select("preferences")
+              .eq("user_id", user.id).maybeSingle();
+            const completed = profile?.preferences?.onboarding_completed === true;
+            return redirect(new URL(completed ? nextPath : "/onboarding", origin));
+          }
           failure = "profile_setup";
         }
       }

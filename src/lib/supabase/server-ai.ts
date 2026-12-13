@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 
 /** Trusted RAG reads and rate limiting only. User data writes use the SSR client. */
 export function createAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceRoleKey) {
     throw new Error("Server-side Supabase credentials are not configured.");

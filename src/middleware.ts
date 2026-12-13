@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const protectedPrefixes = ["/dashboard", "/workout", "/workouts", "/trackers", "/settings"];
+const protectedPrefixes = ["/dashboard", "/onboarding", "/workout", "/workouts", "/trackers", "/settings"];
 
 function contentSecurityPolicy(nonce: string, request: NextRequest, demo = false) {
   const development = process.env.NODE_ENV !== "production";
@@ -24,9 +24,9 @@ function contentSecurityPolicy(nonce: string, request: NextRequest, demo = false
   return [
     "default-src 'self'",
     script,
-    `style-src 'self' 'unsafe-inline'${demo ? " https://fonts.googleapis.com" : ""}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "img-src 'self' data: blob: https://*.googleusercontent.com",
-    `font-src 'self' data:${demo ? " https://fonts.gstatic.com" : ""}`,
+    "font-src 'self' data: https://fonts.gstatic.com",
     `connect-src ${connections.join(" ")}`,
     "manifest-src 'self'",
     "worker-src 'self'",
@@ -123,5 +123,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js).*)"],
+  matcher: ["/((?!_next/static|_next/image|images/|exercises/|anatomy/|favicon.ico|icon.svg|manifest.json|sw.js).*)"],
 };

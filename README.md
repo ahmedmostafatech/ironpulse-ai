@@ -1,6 +1,10 @@
 # IronPulse AI
 
-IronPulse AI is an offline-first training companion. Phase 1 establishes the visual prototype, Google OAuth with Supabase PKCE, owner-scoped database policies, and a local Dexie store with a reconnect sync queue.
+IronPulse AI is an offline-first Next.js training application. The `feat/app-integration` branch connects the Kinetic Lab interface to Google OAuth, personalized plan generation, owner-scoped Supabase data, and Dexie with background synchronization.
+
+The production routes are `/` (Train / Recover / Fuel landing and Google sign-in), `/onboarding` (four-step family and health wizard), `/dashboard` (readiness, workouts and daily habits), `/workout/[id]` (set logging, screened swaps and rest timer), and `/exercises` (searchable bilingual exercise library). The coach drawer calls `/api/ai/coach` and saves cited answers for offline reuse. Readiness is a local self check-in, not a medical measurement.
+
+The repository includes 886 exercise records and 1,746 verified local start/end photographs. Missing source photos are explicitly marked. See `public/exercises/ATTRIBUTION.md` and `public/images/editorial/LICENSE.md` for provenance. Run `npm run media:verify` to verify local files or `npm run media:fetch` to restore them. The [media pipeline guide](scripts/media/README.md) covers reproducible downloads, anatomy assets, Supabase seeding and preparing the complete photo library for offline use.
 
 ## Review the visual demo
 
@@ -21,7 +25,9 @@ npm install
 npm run dev
 ```
 
-The two `NEXT_PUBLIC_SUPABASE_*` values are the Supabase project URL and anon/publishable key. The service role, Google client secret, Gemini key, and Groq key are server-only values. Never add `NEXT_PUBLIC_` to a secret.
+The two `NEXT_PUBLIC_SUPABASE_*` values are the Supabase project URL and anon/publishable key. `SUPABASE_URL` is the same project URL for server and ingestion use. The service role and Gemini key are server-only values. Never add `NEXT_PUBLIC_` to a secret. Dependencies are installed at the repository root; there are no nested application manifests.
+
+Apply migrations `0001` through `0006` from `supabase/migrations/`. Migration `0003` adds profile preferences, `0004` adds media metadata, `0005` installs the idempotent offline mutation RPC, and `0006` adds repetition units on older deployed schemas. Validate the bundled corpus and catalog with `npx tsx scripts/rag/ingest.ts --dry-run`, then follow `scripts/rag/README.md` to ingest exercises and the 30 research papers using your server credentials. AI generation requires a populated exercise catalog, matching pgvector embeddings, and `GEMINI_API_KEY`; failures are displayed with a retry action. No sample AI responses are substituted.
 
 ## Enable Google sign-in
 
@@ -30,20 +36,29 @@ The two `NEXT_PUBLIC_SUPABASE_*` values are the Supabase project URL and anon/pu
 3. Copy the Google client ID and client secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.local`. These variables are documented for local configuration and are not read by browser code.
 4. In the Supabase Dashboard, open **Authentication → Sign In / Providers → Google**, enable Google, and paste the same client ID and client secret. Save the provider.
 5. In Supabase **Authentication → URL Configuration**, set the Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` to the allowed redirect URLs. For production, add the deployed origin and callback there and to the Google OAuth client.
-6. Paste `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, and `GROQ_API_KEY` into `.env.local` only if you have those credentials. The Phase 1 app does not expose or use them from client code.
-7. Apply the migrations using the remote commands in [`supabase/README.md`](supabase/README.md), then use **Continue with Google** on `/login`. The linked project `hlxamsxcbdrqughmoigh` already has migrations `0001` and `0002` applied and passed remote schema lint on December 12, 2026.
+6. Set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` in `.env.local`. These values are used only on the server. `GROQ_API_KEY` is optional and unused by the current Gemini endpoints.
+7. Apply the migrations using the commands in [`supabase/README.md`](supabase/README.md), ingest the catalog and research corpus, then use **Continue with Google**. New accounts enter onboarding; returning accounts reach the requested training page. The app integration work does not deploy migrations or ingest data into a remote project automatically.
 
 Authentication uses the Supabase Google provider only and exchanges the PKCE authorization code through `/auth/callback`. The migration enables RLS across the user data tables. Public exercise rows are read-only to browser roles; RAG documents have no browser policy.
 
 ## Offline foundation
 
-The app seeds a bilingual local exercise catalog in IndexedDB, stores workout sets and daily tracker snapshots locally, and queues owner-scoped writes. When connectivity returns, queued writes go through the signed-in browser Supabase client and remain subject to RLS. The service worker caches the app shell and demo assets. A first visit needs a connection so the browser can install the service worker and cache the shell.
+The app seeds a bilingual exercise catalog in IndexedDB, stores completed sets and daily habits locally, and queues owner-scoped writes. Set undo uses an immediate local tombstone and a retryable remote deletion. Network activity happens after local transactions commit; actual commit timing is shown in gym mode and depends on device/browser performance.
+
+When connectivity returns, queued writes use the signed-in browser Supabase client under RLS. Profile edits remain dirty in IndexedDB until acknowledged; language, Senior Mode and theme also persist on the device. New sign-ins hydrate the account's active plan, recent logs and tracker values. Data from one owner is never reassigned to another account.
+
+The service worker caches public shells, scripts and licensed media. After a connected visit, offline dashboard/workout navigation opens a generic `/offline` shell that reads the cached local session and IndexedDB. Private server responses and API results never enter Cache Storage. A first visit and initial plan generation need a connection. Coach offline retrieval requires a previously saved answer to the same question in the same language.
+
+Senior profiles enable larger high-contrast controls. Youth plans use screened beginner bodyweight exercises, limited frequency and supervised technique guidance. Starting kilograms are catalog estimates or explicit calibration placeholders; youth and medical profiles receive individual nutrition guidance rather than restrictive automated targets.
 
 ## Verification
 
 ```powershell
 npm run build
 npx tsc --noEmit
+npm run media:verify
+node --test src/app/api/ai/_lib/api-security.test.cjs
+npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/sync-engine.test.cjs
 ```
 
 `.env*` is ignored by Git, with `.env.example` explicitly kept as the safe template.

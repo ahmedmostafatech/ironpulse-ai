@@ -6,19 +6,24 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "media:fetch": "tsx scripts/media/fetch-exercises.ts",
+    "media:verify": "tsx scripts/media/fetch-exercises.ts --verify"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.58.0",
     "clsx": "^2.1.1",
     "dexie": "^4.2.0",
+    "dexie-react-hooks": "^4.2.0",
     "framer-motion": "^12.23.0",
     "lucide-react": "^0.544.0",
     "next": "^15.5.9",
     "react": "^19.1.1",
+    "react-body-highlighter": "^2.0.5",
     "react-dom": "^19.1.1",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.13",
@@ -27,6 +32,7 @@
     "@types/react-dom": "^19.1.9",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.1.13",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2"
   },
   "overrides": {

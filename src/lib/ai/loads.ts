@@ -12,6 +12,11 @@ export function estimateStartingLoad(profile: UserProfile, exercise: Exercise): 
   if (profile.red_flags.length || profile.conditions.length || profile.injuries.length) {
     return { ...base, load_status: "requires_calibration" };
   }
+  // Imported catalog coefficients are placeholders until a movement is reviewed.
+  // Zero must not silently become clearance for a loaded bar or an advanced hold.
+  if (exercise.load_review_status === "requires_calibration") {
+    return { ...base, load_status: "requires_calibration" };
+  }
   if (exercise.load_unit === "assistance_kg" || exercise.equipment.some((e) => /machine|cable|landmine|trap.bar|smith/i.test(e))) {
     return { ...base, load_status: "requires_calibration" };
   }
@@ -34,7 +39,8 @@ export function isEligibleExercise(profile: UserProfile, exercise: Exercise): bo
   if (exercise.contraindications.some((tag) => profile.injuries.includes(tag))) return false;
   if (profile.experience === "beginner" && exercise.difficulty === "advanced") return false;
   if (profile.family_role === "youth") {
-    return exercise.difficulty === "beginner" && exercise.load_unit === "added_kg"
+    return exercise.load_review_status !== "requires_calibration"
+      && exercise.difficulty === "beginner" && exercise.load_unit === "added_kg"
       && exercise.bodyweight_multiplier_male === 0 && exercise.bodyweight_multiplier_female === 0;
   }
   return !(profile.age >= 65 || profile.family_role === "senior") || exercise.difficulty !== "advanced";

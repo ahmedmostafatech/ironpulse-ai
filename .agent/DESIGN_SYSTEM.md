@@ -10,7 +10,10 @@ Build an asymmetric bento grid with clear hierarchy: today's training first,
 the rest timer second, then muscle selection, daily habits, and coach guidance.
 Use restrained borders, generous whitespace, 12–20 px corner radii, and technical
 labels. Avoid heavy glass effects, decorative gradients, and competing accents.
-Illustrate training with lightweight SVG anatomy and functional data graphics.
+Use real local exercise photographs and licensed editorial gym photography.
+Use the original MIT-licensed react-body-highlighter front/back anatomy for
+muscle selection and functional data graphics for training progress. Preserve
+asset provenance and show an explicit state when source photography is absent.
 
 ## Color tokens
 

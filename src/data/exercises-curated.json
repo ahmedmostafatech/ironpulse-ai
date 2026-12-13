@@ -1,0 +1,1858 @@
+[
+  {
+    "slug": "barbell-bench-press",
+    "name_en": "Barbell Bench Press",
+    "name_ar": "ضغط الصدر بالبار",
+    "primary_muscle": "Chest",
+    "secondary_muscles": [
+      "Shoulders",
+      "Triceps"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates",
+      "bench",
+      "rack with safety arms"
+    ],
+    "movement_pattern": "horizontal_push",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement",
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "neutral-grip-dumbbell-press",
+      "machine-chest-press"
+    ],
+    "cues_ar": [
+      "ثبّت القدمين ولوحي الكتف على الـ Bench.",
+      "نزّل البار بتحكم والمرفقان بزاوية مريحة عن الجذع.",
+      "استخدم Safety arms أو مراقبًا؛ لا ترتد بالبار عن الصدر."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "neutral-grip-dumbbell-press",
+    "name_en": "Neutral-Grip Dumbbell Bench Press",
+    "name_ar": "ضغط الصدر بالدمبل بقبضة محايدة",
+    "primary_muscle": "Chest",
+    "secondary_muscles": [
+      "Shoulders",
+      "Triceps"
+    ],
+    "equipment": [
+      "dumbbells",
+      "bench"
+    ],
+    "movement_pattern": "horizontal_push",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "machine-chest-press"
+    ],
+    "cues_ar": [
+      "خلي راحتي اليدين متقابلتين: Neutral grip.",
+      "ثبّت لوحي الكتف وانزل لمدى مريح بلا ألم.",
+      "اطلع بالدمبل بسلاسة من غير خبطهما أو حبس النفس."
+    ],
+    "bodyweight_multiplier_male": 0.06,
+    "bodyweight_multiplier_female": 0.04,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "incline-dumbbell-press",
+    "name_en": "Incline Dumbbell Press",
+    "name_ar": "ضغط الصدر المائل بالدمبل",
+    "primary_muscle": "Chest",
+    "secondary_muscles": [
+      "Shoulders",
+      "Triceps"
+    ],
+    "equipment": [
+      "dumbbells",
+      "incline bench"
+    ],
+    "movement_pattern": "incline_push",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "neutral-grip-dumbbell-press",
+      "machine-chest-press"
+    ],
+    "cues_ar": [
+      "اضبط ميل الـ Bench على نحو ١٥–٣٠ درجة.",
+      "خلي الرسغ فوق المرفق ولا تفتح الذراعين بقوة.",
+      "انزل ببطء لمدى مريح واطلع من غير تقويس أسفل الظهر."
+    ],
+    "bodyweight_multiplier_male": 0.05,
+    "bodyweight_multiplier_female": 0.03,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "machine-chest-press",
+    "name_en": "Machine Chest Press",
+    "name_ar": "ضغط الصدر على الجهاز",
+    "primary_muscle": "Chest",
+    "secondary_muscles": [
+      "Shoulders",
+      "Triceps"
+    ],
+    "equipment": [
+      "chest press machine"
+    ],
+    "movement_pattern": "horizontal_push",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "neutral-grip-dumbbell-press"
+    ],
+    "cues_ar": [
+      "اضبط المقعد والمقابض عند منتصف الصدر تقريبًا.",
+      "ثبّت الظهر واختَر قبضة ومدى حركة مريحين.",
+      "ادفع بتحكم وارجع ببطء؛ لا تدع الأوزان ترتطم."
+    ],
+    "bodyweight_multiplier_male": 0.15,
+    "bodyweight_multiplier_female": 0.1,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-chest-fly",
+    "name_en": "Cable Chest Fly",
+    "name_ar": "تفتيح الصدر بالكابل",
+    "primary_muscle": "Chest",
+    "secondary_muscles": [
+      "Shoulders"
+    ],
+    "equipment": [
+      "cable machine",
+      "single handles"
+    ],
+    "movement_pattern": "horizontal_adduction",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "neutral-grip-dumbbell-press",
+      "machine-chest-press"
+    ],
+    "cues_ar": [
+      "قف بثبات واثنِ المرفقين ثنيًا بسيطًا.",
+      "قرّب اليدين أمام الصدر من غير تغيير زاوية المرفق.",
+      "ارجع لمدى مريح؛ لا تسحب الكتفين خلف الجذع بقوة."
+    ],
+    "bodyweight_multiplier_male": 0.025,
+    "bodyweight_multiplier_female": 0.015,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "push-up",
+    "name_en": "Push-Up",
+    "name_ar": "تمرين الضغط",
+    "primary_muscle": "Chest",
+    "secondary_muscles": [
+      "Shoulders",
+      "Triceps",
+      "Core"
+    ],
+    "equipment": [],
+    "movement_pattern": "horizontal_push",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement",
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "machine-chest-press",
+      "neutral-grip-dumbbell-press"
+    ],
+    "cues_ar": [
+      "خلي الجسم خطًا واحدًا وشد البطن برفق.",
+      "انزل والمرفقان بزاوية مريحة عن الجذع.",
+      "لو الحمل صعب استخدم سطحًا ثابتًا مرتفعًا؛ توقف لو ظهر ألم."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "chest-supported-row",
+    "name_en": "Chest-Supported Dumbbell Row",
+    "name_ar": "التجديف بالدمبل مع إسناد الصدر",
+    "primary_muscle": "Back",
+    "secondary_muscles": [
+      "Biceps",
+      "Shoulders"
+    ],
+    "equipment": [
+      "dumbbells",
+      "incline bench"
+    ],
+    "movement_pattern": "horizontal_pull",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "seated-cable-row"
+    ],
+    "cues_ar": [
+      "اسند الصدر على الـ Bench واترك الرقبة محايدة.",
+      "اسحب المرفقين للخلف من غير رفع الصدر عن المسند.",
+      "نزّل الدمبل ببطء ولا ترفع الكتفين نحو الأذنين."
+    ],
+    "bodyweight_multiplier_male": 0.06,
+    "bodyweight_multiplier_female": 0.04,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "seated-cable-row",
+    "name_en": "Seated Cable Row",
+    "name_ar": "التجديف بالكابل جالسًا",
+    "primary_muscle": "Back",
+    "secondary_muscles": [
+      "Biceps",
+      "Shoulders"
+    ],
+    "equipment": [
+      "cable machine",
+      "neutral-grip handle"
+    ],
+    "movement_pattern": "horizontal_pull",
+    "difficulty": "beginner",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "اجلس بثبات والظهر في وضع مريح ومحايد.",
+      "اسحب المقبض نحو أسفل الصدر من غير تأرجح الجذع.",
+      "ارجع ببطء ولا تترك أسفل الظهر ينحني مع الحمل."
+    ],
+    "bodyweight_multiplier_male": 0.15,
+    "bodyweight_multiplier_female": 0.1,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "lat-pulldown",
+    "name_en": "Front Lat Pulldown",
+    "name_ar": "السحب العلوي أمام الجسم",
+    "primary_muscle": "Back",
+    "secondary_muscles": [
+      "Biceps",
+      "Shoulders"
+    ],
+    "equipment": [
+      "lat pulldown machine"
+    ],
+    "movement_pattern": "vertical_pull",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "ثبّت الفخذين واختَر قبضة مريحة بعرض الكتفين تقريبًا.",
+      "اسحب أمام الجسم إلى أعلى الصدر؛ لا تسحب خلف الرقبة.",
+      "ارجع بتحكم من غير تقويس الظهر أو رفع الكتفين بقوة."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "assisted-pull-up",
+    "name_en": "Machine-Assisted Pull-Up",
+    "name_ar": "العقلة بمساعدة الجهاز",
+    "primary_muscle": "Back",
+    "secondary_muscles": [
+      "Biceps",
+      "Shoulders",
+      "Core"
+    ],
+    "equipment": [
+      "assisted pull-up machine"
+    ],
+    "movement_pattern": "vertical_pull",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement",
+      "elbow_pain"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "ابدأ بمساعدة عالية تسمح بحركة نظيفة من غير ألم.",
+      "اسحب الصدر للأعلى من غير ركل الرجلين أو تأرجح.",
+      "انزل بتحكم؛ زيادة الـ Assistance تعني تمرينًا أسهل."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "assistance_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "one-arm-dumbbell-row",
+    "name_en": "Supported One-Arm Dumbbell Row",
+    "name_ar": "التجديف بدمبل واحد مع إسناد اليد",
+    "primary_muscle": "Back",
+    "secondary_muscles": [
+      "Biceps",
+      "Shoulders",
+      "Core"
+    ],
+    "equipment": [
+      "dumbbell",
+      "bench"
+    ],
+    "movement_pattern": "horizontal_pull",
+    "difficulty": "beginner",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "اسند اليد على Bench ثابت وحافظ على ظهر محايد.",
+      "اسحب الدمبل نحو الورك والمرفق قريب من الجسم.",
+      "نزّل ببطء من غير لف الجذع أو شد الرقبة."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "barbell-bent-over-row",
+    "name_en": "Barbell Bent-Over Row",
+    "name_ar": "التجديف بالبار مع ميل الجذع",
+    "primary_muscle": "Back",
+    "secondary_muscles": [
+      "Biceps",
+      "Shoulders",
+      "Hamstrings",
+      "Glutes",
+      "Core"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates"
+    ],
+    "movement_pattern": "horizontal_pull",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "اعمل Hip hinge وثبّت الجذع قبل بدء السحب.",
+      "اسحب البار نحو أسفل الأضلاع من غير نفض الجسم.",
+      "لو ثبات الظهر صعب استخدم Chest-supported row."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "dumbbell-overhead-press",
+    "name_en": "Seated Dumbbell Overhead Press",
+    "name_ar": "ضغط الكتف بالدمبل جالسًا",
+    "primary_muscle": "Shoulders",
+    "secondary_muscles": [
+      "Triceps"
+    ],
+    "equipment": [
+      "dumbbells",
+      "back-supported bench"
+    ],
+    "movement_pattern": "vertical_push",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "landmine-press",
+      "cable-lateral-raise"
+    ],
+    "cues_ar": [
+      "اسند الظهر وخلي الرسغ فوق المرفق.",
+      "ادفع في مدى مريح من غير تقويس أسفل الظهر.",
+      "نزّل ببطء؛ لا تجبر الذراع على مدى يسبب ألمًا."
+    ],
+    "bodyweight_multiplier_male": 0.04,
+    "bodyweight_multiplier_female": 0.025,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "landmine-press",
+    "name_en": "Single-Arm Landmine Press",
+    "name_ar": "ضغط اللاندماين بذراع واحدة",
+    "primary_muscle": "Shoulders",
+    "secondary_muscles": [
+      "Chest",
+      "Triceps",
+      "Core"
+    ],
+    "equipment": [
+      "barbell",
+      "landmine attachment",
+      "weight plates"
+    ],
+    "movement_pattern": "diagonal_push",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "cable-lateral-raise"
+    ],
+    "cues_ar": [
+      "ثبّت طرف البار جيدًا وخذ وقفة ثابتة.",
+      "ادفع للأمام والأعلى مع السماح للوح الكتف بالحركة.",
+      "لا تلف الجذع؛ استخدم مدى خاليًا من الألم."
+    ],
+    "bodyweight_multiplier_male": 0.025,
+    "bodyweight_multiplier_female": 0.015,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1.25,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "dumbbell-lateral-raise",
+    "name_en": "Dumbbell Lateral Raise",
+    "name_ar": "الرفرفة الجانبية بالدمبل",
+    "primary_muscle": "Shoulders",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbells"
+    ],
+    "movement_pattern": "shoulder_abduction",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "cable-lateral-raise"
+    ],
+    "cues_ar": [
+      "ابدأ بدمبل خفيف والمرفق مثني قليلًا.",
+      "ارفع الذراعين قليلًا أمام الجسم لارتفاع مريح.",
+      "نزّل ببطء من غير تأرجح أو رفع الكتفين."
+    ],
+    "bodyweight_multiplier_male": 0.02,
+    "bodyweight_multiplier_female": 0.0125,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 0.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-lateral-raise",
+    "name_en": "Single-Arm Cable Lateral Raise",
+    "name_ar": "الرفرفة الجانبية بالكابل بذراع واحدة",
+    "primary_muscle": "Shoulders",
+    "secondary_muscles": [],
+    "equipment": [
+      "cable machine",
+      "single handle"
+    ],
+    "movement_pattern": "shoulder_abduction",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "landmine-press"
+    ],
+    "cues_ar": [
+      "ابدأ بأقل مقاومة مناسبة وخلي المرفق لينًا.",
+      "ارفع الذراع في مستوى لوح الكتف لمدى لا يؤلمك.",
+      "نزّل بتحكم ولا ترفع الكتف نحو الأذن."
+    ],
+    "bodyweight_multiplier_male": 0.015,
+    "bodyweight_multiplier_female": 0.01,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 0.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "reverse-pec-deck",
+    "name_en": "Reverse Pec Deck",
+    "name_ar": "تفتيح الكتف الخلفي على الجهاز",
+    "primary_muscle": "Shoulders",
+    "secondary_muscles": [
+      "Back"
+    ],
+    "equipment": [
+      "reverse pec deck machine"
+    ],
+    "movement_pattern": "horizontal_abduction",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "اضبط المقعد واسند الصدر على الوسادة.",
+      "افتح الذراعين بزاوية مريحة من غير شد خلفي مبالغ.",
+      "ارجع ببطء وحافظ على الرقبة محايدة."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "face-pull",
+    "name_en": "Cable Face Pull",
+    "name_ar": "سحب الكابل نحو الوجه",
+    "primary_muscle": "Shoulders",
+    "secondary_muscles": [
+      "Back"
+    ],
+    "equipment": [
+      "cable machine",
+      "rope attachment"
+    ],
+    "movement_pattern": "horizontal_pull_external_rotation",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "chest-supported-row"
+    ],
+    "cues_ar": [
+      "اضبط الحبل قرب مستوى الوجه وخذ وقفة ثابتة.",
+      "اسحب الحبل نحو الوجه والمرفقان بارتفاع مريح.",
+      "ارجع ببطء؛ لا تجبر الكتف على External rotation مؤلم."
+    ],
+    "bodyweight_multiplier_male": 0.06,
+    "bodyweight_multiplier_female": 0.04,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "dumbbell-biceps-curl",
+    "name_en": "Dumbbell Biceps Curl",
+    "name_ar": "ثني الذراع بالدمبل",
+    "primary_muscle": "Biceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbells"
+    ],
+    "movement_pattern": "elbow_flexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "hammer-curl",
+      "cable-biceps-curl"
+    ],
+    "cues_ar": [
+      "ثبّت المرفقين بجانب الجسم والرسغ مستقيمًا.",
+      "اطلع بالدمبل من غير تأرجح الجذع.",
+      "نزّل ببطء ولا ترفع الكتف للمساعدة."
+    ],
+    "bodyweight_multiplier_male": 0.04,
+    "bodyweight_multiplier_female": 0.025,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "hammer-curl",
+    "name_en": "Dumbbell Hammer Curl",
+    "name_ar": "بايسبس هامر بالدمبل",
+    "primary_muscle": "Biceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbells"
+    ],
+    "movement_pattern": "elbow_flexion",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "cable-biceps-curl"
+    ],
+    "cues_ar": [
+      "خلي راحتي اليدين متقابلتين طوال الحركة.",
+      "اثنِ المرفقين من غير تحريك أعلى الذراع.",
+      "نزّل بتحكم وتوقف لو ظهر ألم بالمرفق أو الرسغ."
+    ],
+    "bodyweight_multiplier_male": 0.04,
+    "bodyweight_multiplier_female": 0.025,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "ez-bar-curl",
+    "name_en": "EZ-Bar Biceps Curl",
+    "name_ar": "ثني الذراع ببار EZ",
+    "primary_muscle": "Biceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "EZ bar",
+      "weight plates"
+    ],
+    "movement_pattern": "elbow_flexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "hammer-curl",
+      "cable-biceps-curl"
+    ],
+    "cues_ar": [
+      "اختَر قبضة الـ EZ الأكثر راحة للرسغ.",
+      "ثبّت المرفقين ولا تدفع بالحوض لرفع البار.",
+      "انزل ببطء وحافظ على استقامة الرسغ."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 1.25,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-biceps-curl",
+    "name_en": "Rope Cable Biceps Curl",
+    "name_ar": "ثني الذراع بالكابل والحبل",
+    "primary_muscle": "Biceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "cable machine",
+      "rope attachment"
+    ],
+    "movement_pattern": "elbow_flexion",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "hammer-curl"
+    ],
+    "cues_ar": [
+      "اضبط الكابل منخفضًا وأمسك الحبل بقبضة محايدة.",
+      "قرّب المرفقين للجسم واثنِهما من غير تأرجح.",
+      "ارجع ببطء وخلي الـ Stack بعيدًا عن الارتطام."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "preacher-curl",
+    "name_en": "Machine Preacher Curl",
+    "name_ar": "بايسبس بريتشر على الجهاز",
+    "primary_muscle": "Biceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "preacher curl machine"
+    ],
+    "movement_pattern": "elbow_flexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "elbow_pain"
+    ],
+    "safe_alternatives": [
+      "hammer-curl",
+      "cable-biceps-curl"
+    ],
+    "cues_ar": [
+      "اضبط المقعد واسند أعلى الذراعين على الوسادة.",
+      "ابدأ خفيفًا ولا تقفل المرفق تحت الحمل.",
+      "اطلع وانزل بتحكم من غير رفع الكتفين."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "incline-dumbbell-curl",
+    "name_en": "Incline Dumbbell Curl",
+    "name_ar": "بايسبس بالدمبل على مقعد مائل",
+    "primary_muscle": "Biceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbells",
+      "incline bench"
+    ],
+    "movement_pattern": "elbow_flexion",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "hammer-curl",
+      "cable-biceps-curl"
+    ],
+    "cues_ar": [
+      "اسند الظهر واترك الذراعين بوضع مريح بجانبك.",
+      "اثنِ المرفقين من غير دفع الكتفين للأمام.",
+      "قلّل الميل أو غيّر التمرين لو ظهر شد مؤلم بالكتف."
+    ],
+    "bodyweight_multiplier_male": 0.03,
+    "bodyweight_multiplier_female": 0.02,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-triceps-pressdown",
+    "name_en": "Straight-Bar Cable Triceps Pressdown",
+    "name_ar": "مد الذراع بالكابل والمقبض المستقيم",
+    "primary_muscle": "Triceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "cable machine",
+      "straight bar attachment"
+    ],
+    "movement_pattern": "elbow_extension",
+    "difficulty": "beginner",
+    "contraindications": [
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "rope-triceps-pressdown"
+    ],
+    "cues_ar": [
+      "قرّب المرفقين من الجسم وخلي الرسغ محايدًا.",
+      "مد الذراعين من غير دفع الكتفين للأسفل بقوة.",
+      "ارجع ببطء من غير تحريك أعلى الذراع."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "rope-triceps-pressdown",
+    "name_en": "Rope Triceps Pressdown",
+    "name_ar": "ترايسبس بالكابل والحبل",
+    "primary_muscle": "Triceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "cable machine",
+      "rope attachment"
+    ],
+    "movement_pattern": "elbow_extension",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "cable-triceps-pressdown"
+    ],
+    "cues_ar": [
+      "أمسك الحبل بقبضة مريحة وثبّت المرفقين بجانبك.",
+      "مد الذراعين من غير تأرجح الجسم.",
+      "ارجع ببطء؛ لا تجبر المرفق أو الرسغ على ألم."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "overhead-cable-triceps-extension",
+    "name_en": "Overhead Cable Triceps Extension",
+    "name_ar": "مد الترايسبس بالكابل فوق الرأس",
+    "primary_muscle": "Triceps",
+    "secondary_muscles": [
+      "Shoulders"
+    ],
+    "equipment": [
+      "cable machine",
+      "rope attachment"
+    ],
+    "movement_pattern": "elbow_extension",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "rope-triceps-pressdown"
+    ],
+    "cues_ar": [
+      "قف بثبات وثبّت البطن من غير تقويس الظهر.",
+      "خلي أعلى الذراع بوضع مريح وحرّك المرفق فقط.",
+      "اختَر Pressdown بدلًا منه لو رفع الذراع يسبب ألمًا."
+    ],
+    "bodyweight_multiplier_male": 0.06,
+    "bodyweight_multiplier_female": 0.04,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "lying-dumbbell-triceps-extension",
+    "name_en": "Lying Dumbbell Triceps Extension",
+    "name_ar": "مد الترايسبس بالدمبل مستلقيًا",
+    "primary_muscle": "Triceps",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbells",
+      "bench"
+    ],
+    "movement_pattern": "elbow_extension",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "elbow_pain",
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "rope-triceps-pressdown"
+    ],
+    "cues_ar": [
+      "استلقِ وثبّت أعلى الذراعين بزاوية مريحة.",
+      "اثنِ المرفقين ببطء وخلي الدمبل بجانب الرأس.",
+      "استخدم وزنًا خفيفًا ولا تحرك الكتف لتعويض الحمل."
+    ],
+    "bodyweight_multiplier_male": 0.025,
+    "bodyweight_multiplier_female": 0.015,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "close-grip-bench-press",
+    "name_en": "Close-Grip Barbell Bench Press",
+    "name_ar": "ضغط البار بقبضة ضيقة نسبيًا",
+    "primary_muscle": "Triceps",
+    "secondary_muscles": [
+      "Chest",
+      "Shoulders"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates",
+      "bench",
+      "rack with safety arms"
+    ],
+    "movement_pattern": "horizontal_push",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement",
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "rope-triceps-pressdown"
+    ],
+    "cues_ar": [
+      "خلي القبضة بعرض الكتفين تقريبًا؛ لا تضم اليدين جدًا.",
+      "ثبّت الرسغ فوق المرفق وانزل البار بتحكم.",
+      "استخدم Safety arms أو مراقبًا ولا ترتد عن الصدر."
+    ],
+    "bodyweight_multiplier_male": 0.15,
+    "bodyweight_multiplier_female": 0.1,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "close-grip-push-up",
+    "name_en": "Close-Grip Push-Up",
+    "name_ar": "الضغط بقبضة قريبة",
+    "primary_muscle": "Triceps",
+    "secondary_muscles": [
+      "Chest",
+      "Shoulders",
+      "Core"
+    ],
+    "equipment": [],
+    "movement_pattern": "horizontal_push",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement",
+      "wrist_pain"
+    ],
+    "safe_alternatives": [
+      "rope-triceps-pressdown"
+    ],
+    "cues_ar": [
+      "ضع اليدين أسفل الكتفين؛ لا يلزم شكل Diamond.",
+      "ثبّت الجذع وانزل والمرفقان قريبان من الجسم.",
+      "ارفع اليدين على سطح ثابت لو الوزن صعب أو التقنية تتدهور."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "bodyweight-squat",
+    "name_en": "Bodyweight Squat",
+    "name_ar": "القرفصاء بوزن الجسم",
+    "primary_muscle": "Quads",
+    "secondary_muscles": [
+      "Glutes",
+      "Core"
+    ],
+    "equipment": [],
+    "movement_pattern": "squat",
+    "difficulty": "beginner",
+    "contraindications": [
+      "knee_pain"
+    ],
+    "safe_alternatives": [
+      "leg-press",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "قف بعرض مريح وخلي الكعبين ثابتين.",
+      "انزل لعمق مريح والركبتان باتجاه أصابع القدم.",
+      "اطلع بتحكم؛ استخدم كرسيًا ثابتًا لتحديد العمق عند الحاجة."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "goblet-squat",
+    "name_en": "Goblet Squat",
+    "name_ar": "القرفصاء بالدمبل أمام الصدر",
+    "primary_muscle": "Quads",
+    "secondary_muscles": [
+      "Glutes",
+      "Core"
+    ],
+    "equipment": [
+      "dumbbell"
+    ],
+    "movement_pattern": "squat",
+    "difficulty": "beginner",
+    "contraindications": [
+      "knee_pain",
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "leg-press",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "أمسك الدمبل قريبًا من الصدر وثبّت الجذع.",
+      "انزل لمدى مريح من غير انهيار الركبتين للداخل.",
+      "اطلع من القدم كلها وتوقف إذا ظهر ألم."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "barbell-back-squat",
+    "name_en": "Barbell Back Squat",
+    "name_ar": "القرفصاء بالبار الخلفي",
+    "primary_muscle": "Quads",
+    "secondary_muscles": [
+      "Glutes",
+      "Core"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates",
+      "squat rack with safety arms"
+    ],
+    "movement_pattern": "squat",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "knee_pain",
+      "lower_back",
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "leg-press",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "اضبط الـ Safety arms واستخدم بارًا خفيفًا مناسبًا.",
+      "ثبّت البطن وانزل في مدى تستطيع التحكم فيه.",
+      "اطلع من القدم كاملة؛ لا تختبر أقصى وزن أو عمق مؤلم."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "leg-press",
+    "name_en": "Controlled-ROM Leg Press",
+    "name_ar": "ضغط الأرجل على الجهاز بمدى متحكم فيه",
+    "primary_muscle": "Quads",
+    "secondary_muscles": [
+      "Glutes"
+    ],
+    "equipment": [
+      "leg press machine"
+    ],
+    "movement_pattern": "squat",
+    "difficulty": "beginner",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "bodyweight-squat",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "ثبّت الحوض والظهر على المسند واضبط القدمين براحة.",
+      "انزل لمدى خالٍ من الألم قبل التفاف الحوض أو ثني الركبة العميق.",
+      "ادفع بتحكم ولا تقفل الركبتين؛ عاير وزن الجهاز أولًا."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "leg-extension",
+    "name_en": "Seated Leg Extension",
+    "name_ar": "مد الركبة على الجهاز",
+    "primary_muscle": "Quads",
+    "secondary_muscles": [],
+    "equipment": [
+      "leg extension machine"
+    ],
+    "movement_pattern": "knee_extension",
+    "difficulty": "beginner",
+    "contraindications": [
+      "knee_pain"
+    ],
+    "safe_alternatives": [
+      "leg-press",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "حاذِ محور الجهاز مع الركبة واضبط الوسادة فوق الكاحل.",
+      "مد الركبة ببطء في مدى مريح من غير ركل الوزن.",
+      "مع ألم الصابونة تجنّب المدى المثير للألم واطلب تعديلًا مناسبًا."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "reverse-lunge",
+    "name_en": "Bodyweight Reverse Lunge",
+    "name_ar": "الاندفاع للخلف بوزن الجسم",
+    "primary_muscle": "Quads",
+    "secondary_muscles": [
+      "Glutes",
+      "Hamstrings",
+      "Core"
+    ],
+    "equipment": [],
+    "movement_pattern": "lunge",
+    "difficulty": "beginner",
+    "contraindications": [
+      "knee_pain",
+      "balance_limitations"
+    ],
+    "safe_alternatives": [
+      "leg-press",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "قف بجوار مسند ثابت وخذ خطوة للخلف.",
+      "انزل ببطء والركبة الأمامية في اتجاه القدم.",
+      "ادفع بالقدم الأمامية للرجوع؛ قلّل العمق لو ظهر انزعاج."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "seated-leg-curl",
+    "name_en": "Seated Leg Curl",
+    "name_ar": "ثني الركبة على الجهاز جالسًا",
+    "primary_muscle": "Hamstrings",
+    "secondary_muscles": [
+      "Calves"
+    ],
+    "equipment": [
+      "seated leg curl machine"
+    ],
+    "movement_pattern": "knee_flexion",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "lying-leg-curl"
+    ],
+    "cues_ar": [
+      "حاذِ الركبة مع محور الجهاز وثبّت وسادة الفخذ.",
+      "اسحب الوسادة لأسفل في مدى مريح من غير رفع الحوض.",
+      "ارجع ببطء وتوقف لو ظهر ألم خلف الركبة."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "lying-leg-curl",
+    "name_en": "Lying Leg Curl",
+    "name_ar": "ثني الركبة على الجهاز مستلقيًا",
+    "primary_muscle": "Hamstrings",
+    "secondary_muscles": [
+      "Calves"
+    ],
+    "equipment": [
+      "lying leg curl machine"
+    ],
+    "movement_pattern": "knee_flexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "seated-leg-curl"
+    ],
+    "cues_ar": [
+      "اضبط الوسادة فوق الكعبين واسند الحوض.",
+      "اثنِ الركبتين من غير رفع الحوض أو تقويس الظهر.",
+      "انزل ببطء ولا ترمِ الـ Stack."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "standing-single-leg-curl",
+    "name_en": "Standing Single-Leg Curl",
+    "name_ar": "ثني الركبة واقفًا برجل واحدة",
+    "primary_muscle": "Hamstrings",
+    "secondary_muscles": [
+      "Calves"
+    ],
+    "equipment": [
+      "standing leg curl machine"
+    ],
+    "movement_pattern": "knee_flexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "balance_limitations"
+    ],
+    "safe_alternatives": [
+      "seated-leg-curl"
+    ],
+    "cues_ar": [
+      "أمسك مسند الجهاز وثبّت الفخذ بجانب الجسم.",
+      "اثنِ الركبة من غير دفع الورك للأمام.",
+      "ارجع بتحكم وابدأ بالجانب الأضعف بوزن مريح."
+    ],
+    "bodyweight_multiplier_male": 0.04,
+    "bodyweight_multiplier_female": 0.025,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 1.25,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "dumbbell-romanian-deadlift",
+    "name_en": "Dumbbell Romanian Deadlift",
+    "name_ar": "الرفعة الرومانية بالدمبل",
+    "primary_muscle": "Hamstrings",
+    "secondary_muscles": [
+      "Glutes",
+      "Back",
+      "Core"
+    ],
+    "equipment": [
+      "dumbbells"
+    ],
+    "movement_pattern": "hip_hinge",
+    "difficulty": "beginner",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "seated-leg-curl",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "اثنِ الركبتين قليلًا وادفع الورك للخلف: Hip hinge.",
+      "خلي الدمبل قريبًا من الرجلين والظهر في وضع محايد.",
+      "قف عند شد مريح بالخلفية؛ لا تطارد الأرض بالدمبل."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "barbell-romanian-deadlift",
+    "name_en": "Barbell Romanian Deadlift",
+    "name_ar": "الرفعة الرومانية بالبار",
+    "primary_muscle": "Hamstrings",
+    "secondary_muscles": [
+      "Glutes",
+      "Back",
+      "Core"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates"
+    ],
+    "movement_pattern": "hip_hinge",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "seated-leg-curl",
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "ابدأ من الوقوف والبار قريبًا من الفخذين.",
+      "ادفع الورك للخلف من غير زيادة انحناء أسفل الظهر.",
+      "ارجع بعصر المؤخرة؛ خفّف الحمل لو تفقد ثبات الجذع."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "assisted-nordic-curl",
+    "name_en": "Hand-Assisted Nordic Curl",
+    "name_ar": "نورديك للخلفية بمساعدة اليدين",
+    "primary_muscle": "Hamstrings",
+    "secondary_muscles": [
+      "Glutes",
+      "Core"
+    ],
+    "equipment": [
+      "padded mat",
+      "secure ankle anchor"
+    ],
+    "movement_pattern": "knee_flexion",
+    "difficulty": "advanced",
+    "contraindications": [
+      "knee_pain"
+    ],
+    "safe_alternatives": [
+      "seated-leg-curl"
+    ],
+    "cues_ar": [
+      "ثبّت الكاحلين جيدًا وضع وسادة تحت الركبتين.",
+      "انزل بالجسم ككتلة واحدة لمسافة صغيرة تستطيع التحكم فيها.",
+      "استقبل الأرض باليدين وساعد نفسك في الصعود؛ لا تبدأ بنزول كامل."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "glute-bridge",
+    "name_en": "Bodyweight Glute Bridge",
+    "name_ar": "رفع الحوض بوزن الجسم",
+    "primary_muscle": "Glutes",
+    "secondary_muscles": [
+      "Hamstrings",
+      "Core"
+    ],
+    "equipment": [
+      "mat"
+    ],
+    "movement_pattern": "hip_extension",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "seated-hip-abduction"
+    ],
+    "cues_ar": [
+      "اثنِ الركبتين وخلي القدمين ثابتتين على الأرض.",
+      "ارفع الحوض بعصر المؤخرة من غير تقويس أسفل الظهر.",
+      "انزل ببطء وتوقف لو ظهر ألم بالظهر أو الورك."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "barbell-hip-thrust",
+    "name_en": "Barbell Hip Thrust",
+    "name_ar": "دفع الحوض بالبار",
+    "primary_muscle": "Glutes",
+    "secondary_muscles": [
+      "Hamstrings",
+      "Core"
+    ],
+    "equipment": [
+      "barbell",
+      "weight plates",
+      "padded bench",
+      "barbell pad"
+    ],
+    "movement_pattern": "hip_extension",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "lower_back",
+      "hip_pain"
+    ],
+    "safe_alternatives": [
+      "glute-bridge",
+      "seated-hip-abduction"
+    ],
+    "cues_ar": [
+      "ثبّت الـ Bench وضع وسادة تحت البار عند الحوض.",
+      "ارفع الحوض حتى يستقيم الجذع من غير فرط تمديد الظهر.",
+      "خلي الذقن مرتاحًا وانزل ببطء مع بقاء القدمين ثابتتين."
+    ],
+    "bodyweight_multiplier_male": 0.15,
+    "bodyweight_multiplier_female": 0.1,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "trap-bar-deadlift",
+    "name_en": "High-Handle Trap-Bar Deadlift",
+    "name_ar": "رفعة التراب بار بالمقابض العالية",
+    "primary_muscle": "Glutes",
+    "secondary_muscles": [
+      "Quads",
+      "Hamstrings",
+      "Back",
+      "Core"
+    ],
+    "equipment": [
+      "trap bar",
+      "weight plates"
+    ],
+    "movement_pattern": "hip_hinge",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "lower_back",
+      "knee_pain"
+    ],
+    "safe_alternatives": [
+      "glute-bridge",
+      "seated-leg-curl"
+    ],
+    "cues_ar": [
+      "استخدم المقابض العالية ووزنًا يمكنك رفعه بهدوء.",
+      "ثبّت الجذع وادفع الأرض من غير نفض أو تدوير الظهر.",
+      "الـ Trap bar ليس مناسبًا تلقائيًا لألم الظهر؛ استخدم بديلًا عند الأعراض."
+    ],
+    "bodyweight_multiplier_male": 0.2,
+    "bodyweight_multiplier_female": 0.12,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-glute-kickback",
+    "name_en": "Supported Cable Glute Kickback",
+    "name_ar": "دفع الرجل للخلف بالكابل مع إسناد اليدين",
+    "primary_muscle": "Glutes",
+    "secondary_muscles": [
+      "Hamstrings"
+    ],
+    "equipment": [
+      "cable machine",
+      "ankle strap",
+      "stable hand support"
+    ],
+    "movement_pattern": "hip_extension",
+    "difficulty": "beginner",
+    "contraindications": [
+      "balance_limitations"
+    ],
+    "safe_alternatives": [
+      "glute-bridge",
+      "seated-hip-abduction"
+    ],
+    "cues_ar": [
+      "أمسك مسندًا ثابتًا وثبّت الحوض مواجهًا للأمام.",
+      "ادفع الرجل للخلف لمسافة صغيرة من مفصل الورك.",
+      "ارجع ببطء من غير تقويس الظهر أو لف الحوض."
+    ],
+    "bodyweight_multiplier_male": 0.04,
+    "bodyweight_multiplier_female": 0.025,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 1.25,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "seated-hip-abduction",
+    "name_en": "Seated Hip Abduction",
+    "name_ar": "فتح الفخذين على الجهاز جالسًا",
+    "primary_muscle": "Glutes",
+    "secondary_muscles": [],
+    "equipment": [
+      "hip abduction machine"
+    ],
+    "movement_pattern": "hip_abduction",
+    "difficulty": "beginner",
+    "contraindications": [
+      "hip_pain"
+    ],
+    "safe_alternatives": [
+      "glute-bridge"
+    ],
+    "cues_ar": [
+      "اجلس بثبات واضبط الوسائد خارج الفخذين.",
+      "افتح الرجلين لمدى مريح من غير هز الجذع.",
+      "ارجع ببطء وتوقف لو ظهر ضغط مؤلم بمفصل الورك."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-pull-through",
+    "name_en": "Cable Pull-Through",
+    "name_ar": "سحب الكابل بين الرجلين",
+    "primary_muscle": "Glutes",
+    "secondary_muscles": [
+      "Hamstrings",
+      "Core"
+    ],
+    "equipment": [
+      "cable machine",
+      "rope attachment"
+    ],
+    "movement_pattern": "hip_hinge",
+    "difficulty": "beginner",
+    "contraindications": [
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "glute-bridge",
+      "seated-hip-abduction"
+    ],
+    "cues_ar": [
+      "أمسك الحبل بين الرجلين وخذ خطوات قليلة للأمام.",
+      "ادفع الورك للخلف مع ثبات الجذع: Hip hinge.",
+      "ارجع للوقوف بعصر المؤخرة من غير الميل للخلف."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "standing-calf-raise",
+    "name_en": "Supported Standing Calf Raise",
+    "name_ar": "رفع السمانة واقفًا مع إسناد اليدين",
+    "primary_muscle": "Calves",
+    "secondary_muscles": [],
+    "equipment": [
+      "stable hand support"
+    ],
+    "movement_pattern": "ankle_plantarflexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "ankle_achilles"
+    ],
+    "safe_alternatives": [
+      "seated-calf-raise"
+    ],
+    "cues_ar": [
+      "أمسك مسندًا ثابتًا وخلي القدمين متوازيتين براحة.",
+      "ارفع الكعبين ببطء من غير ميل الكاحلين للخارج.",
+      "انزل بتحكم لمدى مريح؛ لا ترتد على وتر Achilles."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "seated-calf-raise",
+    "name_en": "Seated Calf Raise Machine",
+    "name_ar": "رفع السمانة جالسًا على الجهاز",
+    "primary_muscle": "Calves",
+    "secondary_muscles": [],
+    "equipment": [
+      "seated calf raise machine"
+    ],
+    "movement_pattern": "ankle_plantarflexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "ankle_achilles"
+    ],
+    "safe_alternatives": [
+      "standing-calf-raise"
+    ],
+    "cues_ar": [
+      "اضبط وسادة الجهاز فوق الفخذين والركبتين مثنيتين.",
+      "ارفع الكعبين من غير تحريك الجذع.",
+      "انزل ببطء من غير ارتداد أو شد مؤلم بالوتر."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "dumbbell-calf-raise",
+    "name_en": "Supported Dumbbell Calf Raise",
+    "name_ar": "رفع السمانة بدمبل مع إسناد اليد",
+    "primary_muscle": "Calves",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbell",
+      "stable hand support"
+    ],
+    "movement_pattern": "ankle_plantarflexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "ankle_achilles",
+      "balance_limitations"
+    ],
+    "safe_alternatives": [
+      "seated-calf-raise",
+      "standing-calf-raise"
+    ],
+    "cues_ar": [
+      "أمسك دمبلًا بيد ومسندًا ثابتًا باليد الأخرى.",
+      "ارفع الكعبين مع بقاء الضغط موزعًا على مقدمة القدم.",
+      "انزل ببطء ولا تسمح للدمبل بتغيير اتزانك."
+    ],
+    "bodyweight_multiplier_male": 0.08,
+    "bodyweight_multiplier_female": 0.05,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "single-leg-calf-raise",
+    "name_en": "Supported Single-Leg Calf Raise",
+    "name_ar": "رفع السمانة برجل واحدة مع إسناد اليدين",
+    "primary_muscle": "Calves",
+    "secondary_muscles": [],
+    "equipment": [
+      "stable hand support"
+    ],
+    "movement_pattern": "ankle_plantarflexion",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "ankle_achilles",
+      "balance_limitations"
+    ],
+    "safe_alternatives": [
+      "seated-calf-raise",
+      "standing-calf-raise"
+    ],
+    "cues_ar": [
+      "أمسك مسندًا ثابتًا وانقل الوزن لرجل واحدة.",
+      "ارفع الكعب في خط مستقيم من غير لف الكاحل.",
+      "انزل بتحكم؛ ارجع للرجلين لو لا تستطيع الحفاظ على التقنية."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "leg-press-calf-raise",
+    "name_en": "Leg Press Calf Raise",
+    "name_ar": "رفع السمانة على جهاز ضغط الأرجل",
+    "primary_muscle": "Calves",
+    "secondary_muscles": [],
+    "equipment": [
+      "leg press machine with suitable footplate and safety stops"
+    ],
+    "movement_pattern": "ankle_plantarflexion",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "ankle_achilles",
+      "lower_back"
+    ],
+    "safe_alternatives": [
+      "seated-calf-raise",
+      "standing-calf-raise"
+    ],
+    "cues_ar": [
+      "استخدم جهازًا مناسبًا مع Safety stops وثبّت الظهر.",
+      "ضع مقدمتي القدمين بثبات؛ لا تسمح بانزلاقهما من المنصة.",
+      "حرّك الكاحلين ببطء والركبتان لينتان؛ لا تقفل الركبتين."
+    ],
+    "bodyweight_multiplier_male": 0.1,
+    "bodyweight_multiplier_female": 0.06,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 5,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "seated-dumbbell-calf-raise",
+    "name_en": "Seated Dumbbell Calf Raise",
+    "name_ar": "رفع السمانة جالسًا بالدمبل",
+    "primary_muscle": "Calves",
+    "secondary_muscles": [],
+    "equipment": [
+      "dumbbells",
+      "bench",
+      "padding"
+    ],
+    "movement_pattern": "ankle_plantarflexion",
+    "difficulty": "beginner",
+    "contraindications": [
+      "ankle_achilles"
+    ],
+    "safe_alternatives": [
+      "seated-calf-raise",
+      "standing-calf-raise"
+    ],
+    "cues_ar": [
+      "اجلس والركبتان مثنيتان نحو ٩٠ درجة.",
+      "ضع كل دمبل فوق فخذ على وسادة وثبّته بيدك.",
+      "ارفع الكعبين وانزل ببطء من غير قفز أو ارتداد."
+    ],
+    "bodyweight_multiplier_male": 0.04,
+    "bodyweight_multiplier_female": 0.025,
+    "load_unit": "per_hand_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "front-plank",
+    "name_en": "Forearm Front Plank",
+    "name_ar": "بلانك أمامي على الساعدين",
+    "primary_muscle": "Core",
+    "secondary_muscles": [
+      "Shoulders",
+      "Glutes"
+    ],
+    "equipment": [
+      "mat"
+    ],
+    "movement_pattern": "anti_extension",
+    "difficulty": "beginner",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "dead-bug"
+    ],
+    "cues_ar": [
+      "اسند الساعدين تحت الكتفين وشد البطن برفق.",
+      "حافظ على خط الجسم من غير هبوط أسفل الظهر.",
+      "تنفّس طبيعيًا وأنهِ الـ Hold قبل فقدان الوضع."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "seconds"
+  },
+  {
+    "slug": "side-plank",
+    "name_en": "Side Plank",
+    "name_ar": "بلانك جانبي",
+    "primary_muscle": "Core",
+    "secondary_muscles": [
+      "Shoulders",
+      "Glutes"
+    ],
+    "equipment": [
+      "mat"
+    ],
+    "movement_pattern": "anti_lateral_flexion",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "dead-bug",
+      "pallof-press"
+    ],
+    "cues_ar": [
+      "اسند الساعد تحت الكتف وارفع الحوض بتحكم.",
+      "خلي الرأس والجذع في خط واحد وتنفس طبيعيًا.",
+      "ابدأ والركبتان مثنيتان لو الوضع الكامل صعب أو يؤلمك."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "seconds"
+  },
+  {
+    "slug": "dead-bug",
+    "name_en": "Dead Bug",
+    "name_ar": "ديد باغ لتثبيت الجذع",
+    "primary_muscle": "Core",
+    "secondary_muscles": [],
+    "equipment": [
+      "mat"
+    ],
+    "movement_pattern": "anti_extension",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "pallof-press"
+    ],
+    "cues_ar": [
+      "استلقِ وشد البطن برفق مع وضع ظهر مريح.",
+      "مد ذراعًا والرجل العكسية ببطء لمدى تتحكم فيه.",
+      "ارجع وبدّل الجانب؛ قلّل المدى لو الظهر يتقوس أو يؤلمك."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "bird-dog",
+    "name_en": "Bird Dog",
+    "name_ar": "بيرد دوغ من وضع الأربع",
+    "primary_muscle": "Core",
+    "secondary_muscles": [
+      "Glutes",
+      "Back",
+      "Shoulders"
+    ],
+    "equipment": [
+      "mat"
+    ],
+    "movement_pattern": "anti_rotation",
+    "difficulty": "beginner",
+    "contraindications": [
+      "wrist_pain",
+      "knee_pain",
+      "shoulder_impingement"
+    ],
+    "safe_alternatives": [
+      "dead-bug",
+      "pallof-press"
+    ],
+    "cues_ar": [
+      "ابدأ على الأربع واليدين تحت الكتفين.",
+      "مد الذراع والرجل العكسية من غير رفعهما أعلى من الجذع.",
+      "ثبّت الحوض وتنفس ثم بدّل الجانبين ببطء."
+    ],
+    "bodyweight_multiplier_male": 0,
+    "bodyweight_multiplier_female": 0,
+    "load_unit": "added_kg",
+    "load_increment_kg": 1,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "pallof-press",
+    "name_en": "Cable Pallof Press",
+    "name_ar": "بالوف برس بالكابل لمقاومة الدوران",
+    "primary_muscle": "Core",
+    "secondary_muscles": [
+      "Shoulders"
+    ],
+    "equipment": [
+      "cable machine",
+      "single handle"
+    ],
+    "movement_pattern": "anti_rotation",
+    "difficulty": "beginner",
+    "contraindications": [],
+    "safe_alternatives": [
+      "dead-bug"
+    ],
+    "cues_ar": [
+      "قف بجانب الكابل بقدمين ثابتتين والمقبض أمام الصدر.",
+      "مد اليدين للأمام من غير دوران الجذع نحو الجهاز.",
+      "ارجع بتحكم وتنفس؛ كرر بالتساوي على الجانبين."
+    ],
+    "bodyweight_multiplier_male": 0.025,
+    "bodyweight_multiplier_female": 0.015,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 1.25,
+    "rep_unit": "repetitions"
+  },
+  {
+    "slug": "cable-crunch",
+    "name_en": "Kneeling Cable Crunch",
+    "name_ar": "كرنش البطن بالكابل من الركوع",
+    "primary_muscle": "Core",
+    "secondary_muscles": [],
+    "equipment": [
+      "cable machine",
+      "rope attachment",
+      "padded mat"
+    ],
+    "movement_pattern": "trunk_flexion",
+    "difficulty": "intermediate",
+    "contraindications": [
+      "lower_back",
+      "knee_pain"
+    ],
+    "safe_alternatives": [
+      "dead-bug",
+      "pallof-press"
+    ],
+    "cues_ar": [
+      "اركع على وسادة واستخدم وزنًا خفيفًا.",
+      "قرّب الأضلاع نحو الحوض بدل سحب الحبل بالذراعين.",
+      "ارجع ببطء؛ غيّر التمرين لو ثني الظهر أو الركوع يسبب ألمًا."
+    ],
+    "bodyweight_multiplier_male": 0.06,
+    "bodyweight_multiplier_female": 0.04,
+    "load_unit": "total_external_kg",
+    "load_increment_kg": 2.5,
+    "rep_unit": "repetitions"
+  }
+]

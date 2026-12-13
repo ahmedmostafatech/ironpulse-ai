@@ -15,7 +15,7 @@ export const repUnitSchema = z.enum(["repetitions", "seconds"]);
 const text = z.string().trim().min(1).max(12000);
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
-export const exerciseSchema = z.strictObject({
+export const exerciseSchema = z.object({
   slug,
   name_en: text,
   name_ar: text,
@@ -32,8 +32,24 @@ export const exerciseSchema = z.strictObject({
   load_unit: loadUnitSchema,
   load_increment_kg: z.number().positive().max(20),
   rep_unit: repUnitSchema,
-});
-export const exerciseCatalogSchema = z.array(exerciseSchema).length(60).superRefine((items, ctx) => {
+  instructions_en: text.optional(),
+  instructions_ar: text.optional(),
+  image_urls: z.array(z.string().regex(/^\/exercises\/[a-z0-9]+(?:-[a-z0-9]+)*\/[01]\.jpg$/)).max(2).optional(),
+  primary_muscle_ar: text.optional(),
+  secondary_muscles_ar: z.array(text).optional(),
+  equipment_ar: z.array(text).optional(),
+  source_id: text.optional(),
+  source: text.optional(),
+  force: text.nullable().optional(),
+  mechanic: text.nullable().optional(),
+  category: text.optional(),
+  source_primary_muscles: z.array(text).optional(),
+  source_secondary_muscles: z.array(text).optional(),
+  media_status: text.optional(),
+  translation_status: text.optional(),
+  load_review_status: z.enum(["curated", "requires_calibration"]).optional(),
+}).passthrough();
+export const exerciseCatalogSchema = z.array(exerciseSchema).min(870).superRefine((items, ctx) => {
   const slugs = new Set(items.map((item) => item.slug));
   if (slugs.size !== items.length) ctx.addIssue({ code: "custom", message: "Duplicate exercise slug" });
   for (const [i, item] of items.entries()) {

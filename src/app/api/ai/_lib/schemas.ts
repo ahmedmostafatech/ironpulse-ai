@@ -4,19 +4,31 @@ const shortText = z.string().trim().min(1).max(200);
 
 export const generatePlanInput = z.object({
   metrics: z.object({
-    age: z.number().int().min(18).max(100),
-    height_cm: z.number().min(100).max(250),
-    weight_kg: z.number().min(30).max(350),
+    age: z.number().int().min(8).max(110),
+    height_cm: z.number().min(80).max(250),
+    weight_kg: z.number().min(20).max(350),
     experience: z.enum(["beginner", "intermediate", "advanced"]),
     sex: z.enum(["female", "male", "unspecified"]).optional(),
   }).strict(),
   goal: z.enum(["muscle_gain", "fat_loss", "strength", "general_fitness"]),
+  family_role: z.enum(["adult", "senior", "youth"]).default("adult"),
   injuries: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  medical_notes: z.string().trim().max(2_000).default(""),
   equipment: z.array(shortText).max(20).default([]),
-  days_per_week: z.number().int().min(1).max(7).default(3),
+  days_per_week: z.number().int().min(1).max(6).default(3),
   session_minutes: z.number().int().min(15).max(120).default(60),
   language: z.enum(["en", "ar"]).default("en"),
-}).strict();
+}).strict().superRefine((input, context) => {
+  if ((input.metrics.age < 18) !== (input.family_role === "youth")) {
+    context.addIssue({ code: "custom", path: ["family_role"], message: "Under 18 requires a youth profile; adults must use an adult or senior profile." });
+  }
+  if (input.family_role === "youth" && input.days_per_week > 3) {
+    context.addIssue({ code: "custom", path: ["days_per_week"], message: "Youth plans support at most three nonconsecutive strength sessions." });
+  }
+  if (input.family_role === "youth" && input.goal === "fat_loss") {
+    context.addIssue({ code: "custom", path: ["goal"], message: "Youth plans support growth and technique rather than a weight-loss prescription." });
+  }
+});
 
 export const coachInput = z.object({
   question: z.string().trim().min(3).max(2_000),
@@ -78,13 +90,14 @@ export const ragDocuments = z.array(z.union([ragDocument, curatedRagDocument])).
 
 export const exerciseCatalog = z.array(z.object({
   id: z.string().uuid(),
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   name_en: z.string().max(500),
   name_ar: z.string().max(500),
   target_muscles: z.array(z.string()),
   contraindications: z.array(z.string()),
   equipment: z.array(z.string()),
   difficulty: z.enum(["beginner", "intermediate", "advanced"]),
-}).strict()).max(120);
+}).strict()).max(1_500);
 
 export type PlanInput = z.infer<typeof generatePlanInput>;
 export type RagDocument = z.infer<typeof ragDocuments>[number];

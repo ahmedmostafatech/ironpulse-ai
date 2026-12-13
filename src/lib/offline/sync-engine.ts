@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/browser";
+import { cairoDate } from "@/lib/app/date";
 import {
   db,
   type DailyTrackerRecord,
@@ -74,8 +75,7 @@ export function getOfflineOwner(): string | null {
 }
 
 function getLocalDate(): string {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return cairoDate();
 }
 
 function validDate(value = getLocalDate()): string {
@@ -151,6 +151,23 @@ export async function logWorkoutSet(input: WorkoutSetInput): Promise<WorkoutLogR
   return record;
 }
 
+/** A tombstone immediately hides the set; FIFO deletion survives offline retries. */
+export async function undoWorkoutSet(id: string): Promise<void> {
+  requireBrowser();
+  await db.transaction("rw", db.workout_logs, db.sync_queue, async () => {
+    const record = await db.workout_logs.get(id);
+    if (!record || record.owner_user_id !== offlineOwnerId || record.is_deleted) return;
+    const mutationId = crypto.randomUUID();
+    await db.workout_logs.update(id, { is_deleted: true, sync_state: offlineOwnerId ? "pending" : "local_only" });
+    await db.sync_queue.add({
+      kind: "workout_log", table: "workout_logs", operation: "delete", record_id: id,
+      owner_user_id: offlineOwnerId, payload: { id }, client_mutation_id: mutationId,
+      status: offlineOwnerId ? "pending" : "blocked", attempts: 0, created_at: new Date().toISOString(),
+    });
+  });
+  scheduleSync();
+}
+
 type TrackerTransform = (current: DailyTrackerRecord) => TrackerChange;
 
 async function changeTracker(trackedOn: string, transform: TrackerTransform): Promise<DailyTrackerRecord> {
@@ -218,6 +235,14 @@ export function saveDailyTracker(input: DailyTrackerInput): Promise<DailyTracker
   }));
 }
 
+/** Assigns nutrition without replacing hydration changes from another tab. */
+export function saveNutrition(proteinG: number, calories: number, trackedOn?: string): Promise<DailyTrackerRecord> {
+  nonnegative(proteinG, "protein_g", 9999.99);
+  nonnegative(calories, "calories", 100_000, true);
+  const day = validDate(trackedOn);
+  return changeTracker(day, () => ({ tracked_on: day, water_ml_delta: 0, protein_g: proteinG, calories }));
+}
+
 function online(): boolean {
   return typeof window !== "undefined" && navigator.onLine;
 }
@@ -252,6 +277,12 @@ async function writeMutation(
   client: ReturnType<typeof createClient>, item: SyncQueueRecord, ensureOwnership: () => Promise<void>,
 ): Promise<ServerTracker | null> {
   if (item.table === "workout_logs") {
+    if (item.operation === "delete") {
+      const { error } = await client.from("workout_logs").delete().eq("id", item.record_id)
+        .eq("user_id", item.owner_user_id!).abortSignal(AbortSignal.timeout(15_000));
+      if (error) throw error;
+      return null;
+    }
     const record = item.payload as unknown as WorkoutLogRecord;
     const { error } = await client.from("workout_logs").upsert({
       id: record.id,

@@ -1,6 +1,23 @@
 # RAG ingestion
 
-Apply `supabase/migrations/0001_init_security_and_schema.sql`, then `0002_rag_and_exercises.sql`, using the Supabase SQL editor or your normal migration workflow. Migration 0002 preserves the existing UUIDs and offline catalog columns. It enables pgvector, replaces the original IVFFlat index with HNSW, adds the curated fields, and creates the server-only cosine search RPC. Browser roles can read active exercises; they cannot read embeddings or call the RAG RPC.
+Apply the migrations through `0006_exercise_rep_units.sql` using the linked remote workflow in `supabase/README.md`. Migration 0004 adds verified local image paths, Arabic metadata and source provenance without replacing existing UUIDs. Migration 0006 adds repetition units on installations with an older deployed 0002. Browser roles can read active exercises; they cannot write the catalog, read embeddings, or call the RAG RPC.
+
+First download the complete exercise catalog and its photographs:
+
+```powershell
+npm run media:fetch
+npx tsx scripts/rag/ingest.ts --exercises-only --dry-run
+```
+
+The exercise-only validator checks 870+ records, unique slugs, valid substitutions, bilingual cues, local start/end image paths, and every referenced file's JPEG signature. Source exercises without photography retain an empty image list; no placeholder image is substituted.
+
+To seed exercises using your existing Supabase CLI login, without a service key or Gemini requests:
+
+```powershell
+npx tsx scripts/rag/ingest.ts --exercises-only --remote=hlxamsxcbdrqughmoigh
+```
+
+This builds a temporary SQL file containing the validated catalog, performs one transactional upsert by `slug`, and removes the file afterward. It preserves existing UUIDs and workout references. The CLI may request database authentication if its cached login has expired. Run CLI database commands sequentially.
 
 From the repository root, validate the entire corpus and catalog without credentials, network access, or database writes:
 
@@ -26,7 +43,7 @@ Then run:
 npx tsx scripts/rag/ingest.ts
 ```
 
-The script reads `.env.local` using Node's native environment loader without replacing existing process values. It validates all bilingual chunks and exactly 60 exercises, then requests `RETRIEVAL_DOCUMENT` embeddings at **768 dimensions**. It normalizes every vector and verifies finite values, count, and nonzero norm. Gemini `gemini-embedding-001` otherwise defaults to a larger vector; the explicit output dimensionality is essential. Requests retry rate limits, timeouts, and transient server failures with bounded backoff. Diagnostic messages omit credentials, response bodies, and request URLs.
+Use `--exercises-only` without `--remote` to upsert through REST using only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The Gemini key is required only for research-document embeddings. The full command reads `.env.local` using Node's native environment loader without replacing existing process values, validates the complete catalog and research chunks, then requests `RETRIEVAL_DOCUMENT` embeddings at **768 dimensions**. It normalizes every vector and verifies finite values, count, and nonzero norm. Gemini `gemini-embedding-001` otherwise defaults to a larger vector; the explicit output dimensionality is essential. Requests retry rate limits, timeouts, and transient server failures with bounded backoff. Diagnostic messages omit credentials, response bodies, and request URLs.
 
 Document upserts use `source_chunk_id` (the stable JSON `id`); exercise upserts use `slug`. Existing UUID primary keys and workout references remain intact. Re-running updates current rows; it does not delete removed chunks, remove legacy rows, or deactivate exercises outside this catalog. Embedding all documents finishes before database writes. The two table writes are separate REST transactions: if either fails, fix the error and re-run; upserts make recovery idempotent. Do not run competing ingestions with different embedding models.
 

@@ -1,0 +1,14 @@
+{
+  "package": "react-body-highlighter",
+  "version": "2.0.5",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2020 GV79",
+  "source_url": "https://github.com/GV79/react-body-highlighter/blob/master/src/assets/index.ts",
+  "upstream_geometry_credit": "react-native-body-highlighter by HichamELBSI, as credited by react-body-highlighter",
+  "assets": [
+    "/anatomy/front.svg",
+    "/anatomy/back.svg"
+  ],
+  "adaptation": "Original polygon coordinates preserved; grouped into training muscle categories with accessible keyboard controls.",
+  "purpose": "Training muscle selection; not a diagnostic anatomical chart."
+}

@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
-import seedExercises from "@/data/seed-exercises.json";
+import bundledExercises from "@/data/exercises-full.json";
+import type { ProfileRecord, ReadinessRecord } from "@/lib/app/types";
 
 export type ExerciseDifficulty = "beginner" | "intermediate" | "advanced";
 export type SyncState = "local_only" | "pending" | "synced";
@@ -18,6 +19,24 @@ export interface ExerciseRecord {
   difficulty: ExerciseDifficulty;
   is_active: boolean;
   source: "seed" | "remote";
+  primary_muscle?: string;
+  secondary_muscles?: string[];
+  primary_muscle_ar?: string;
+  secondary_muscles_ar?: string[];
+  equipment_ar?: string[];
+  safe_alternatives?: string[];
+  image_urls?: string[];
+  source_id?: string;
+  category?: string;
+  movement_pattern?: string;
+  catalog_version?: string;
+}
+
+interface CatalogMetaRecord {
+  key: string;
+  version: string;
+  exercise_count: number;
+  seeded_at: string;
 }
 
 export interface WorkoutPlanRecord {
@@ -48,6 +67,7 @@ export interface WorkoutLogRecord {
   sync_state: SyncState;
   synced_at?: string;
   client_mutation_id?: string;
+  is_deleted?: boolean;
 }
 
 export interface DailyTrackerRecord {
@@ -71,6 +91,8 @@ export interface SavedRagAnswerRecord {
   answer: string;
   citations: Array<{ id: string; title: string; source?: string; source_url?: string | null }>;
   created_at: string;
+  language?: "en" | "ar";
+  grounded?: boolean;
 }
 
 export type SyncMutationKind = "workout_log" | "daily_tracker";
@@ -85,7 +107,7 @@ export interface SyncQueueRecord {
   attempts: number;
   last_error?: string;
   table: "workout_logs" | "daily_trackers";
-  operation: "insert" | "update";
+  operation: "insert" | "update" | "delete";
   client_mutation_id: string;
   status: "pending" | "syncing" | "failed" | "blocked";
   next_retry_at?: number;
@@ -106,6 +128,9 @@ class IronPulseDatabase extends Dexie {
   sync_queue!: Table<SyncQueueRecord, number>;
   saved_rag_answers!: Table<SavedRagAnswerRecord, string>;
   sync_meta!: Table<SyncLeaseRecord, string>;
+  catalog_meta!: Table<CatalogMetaRecord, string>;
+  profiles!: Table<ProfileRecord, string>;
+  readiness!: Table<ReadinessRecord, string>;
 
   constructor() {
     super("IronPulseAI");
@@ -141,26 +166,113 @@ class IronPulseDatabase extends Dexie {
         if (record.kind === "daily_tracker") record.payload.legacy_snapshot = true;
       });
     });
+    this.version(3).stores({
+      exercises: "id, &slug, server_id, name_en, name_ar, primary_muscle, *secondary_muscles, *target_muscles, *equipment, difficulty, category, source",
+      catalog_meta: "key",
+    });
+    this.version(4).stores({
+      profiles: "id",
+      readiness: "id, owner_user_id, tracked_on",
+    });
   }
 }
 
 export const db = new IronPulseDatabase();
 
-/** Inserts the bundled catalog once, without replacing remotely refreshed rows. */
+type BundledExercise = {
+  slug: string;
+  name_en: string;
+  name_ar: string;
+  primary_muscle: string;
+  secondary_muscles: string[];
+  equipment: string[];
+  difficulty: ExerciseDifficulty;
+  instructions_en?: string;
+  instructions_ar?: string;
+  cues_ar?: string[];
+  contraindications: string[];
+  safe_alternatives: string[];
+  image_urls?: string[];
+  primary_muscle_ar?: string;
+  secondary_muscles_ar?: string[];
+  equipment_ar?: string[];
+  source_id?: string;
+  category?: string;
+  movement_pattern?: string;
+};
+
+const catalog = bundledExercises as unknown as BundledExercise[];
+
+// Content-derived revision also refreshes existing installations when captions,
+// translation, screening rules or local image paths change without a DB upgrade.
+function catalogVersion(): string {
+  const content = JSON.stringify(catalog);
+  let hash = 2166136261;
+  for (let index = 0; index < content.length; index += 1) {
+    hash = Math.imul(hash ^ content.charCodeAt(index), 16777619);
+  }
+  return `free-exercise-db-${catalog.length}-${(hash >>> 0).toString(16)}`;
+}
+
+const bundledCatalogVersion = catalogVersion();
+let seedInFlight: Promise<number> | null = null;
+
+/** Updates the full public catalog while retaining local IDs and server UUIDs. */
 export async function seedExerciseLibrary(): Promise<number> {
   if (typeof window === "undefined") return 0;
-
-  const rows: ExerciseRecord[] = seedExercises.map((exercise) => ({
-    ...exercise,
-    id: exercise.slug,
-    is_active: true,
-    source: "seed" as const,
-    difficulty: exercise.difficulty as ExerciseDifficulty,
-  }));
-  return db.transaction("rw", db.exercises, async () => {
-    const existing = await db.exercises.bulkGet(rows.map((row) => row.id));
-    const newRows = rows.filter((_, index) => !existing[index]);
-    if (newRows.length) await db.exercises.bulkAdd(newRows);
-    return newRows.length;
-  });
+  if (seedInFlight) return seedInFlight;
+  seedInFlight = (async () => {
+    // This is the public database initializer. An explicit close (for a reset or
+    // version change) disables Dexie's automatic opening, so reopen before work.
+    await db.open();
+    return db.transaction("rw", db.exercises, db.catalog_meta, async () => {
+      const previous = await db.catalog_meta.get("exercise-library");
+      if (previous?.version === bundledCatalogVersion) return 0;
+      const existing = await db.exercises.toArray();
+      const bySlug = new Map(existing.map((exercise) => [exercise.slug, exercise]));
+      const currentSlugs = new Set(catalog.map((exercise) => exercise.slug));
+      const rows = catalog.map((exercise): ExerciseRecord => {
+        const old = bySlug.get(exercise.slug);
+        const seed: ExerciseRecord = {
+          ...exercise,
+          id: old?.id ?? exercise.slug,
+          server_id: old?.server_id,
+          target_muscles: [...new Set([exercise.primary_muscle, ...exercise.secondary_muscles])],
+          instructions_en: exercise.instructions_en ?? exercise.name_en,
+          instructions_ar: exercise.instructions_ar ?? exercise.cues_ar?.join("\n") ?? exercise.name_ar,
+          image_urls: exercise.image_urls ?? [],
+          is_active: true,
+          source: "seed",
+          catalog_version: bundledCatalogVersion,
+        };
+        // Server-refreshed training metadata wins; bundled local media and missing
+        // bilingual fields are added without replacing UUIDs used by workout logs.
+        return old?.source === "remote" ? {
+          ...seed, ...old,
+          primary_muscle: old.primary_muscle ?? seed.primary_muscle,
+          secondary_muscles: old.secondary_muscles ?? seed.secondary_muscles,
+          primary_muscle_ar: old.primary_muscle_ar ?? seed.primary_muscle_ar,
+          secondary_muscles_ar: old.secondary_muscles_ar ?? seed.secondary_muscles_ar,
+          equipment_ar: old.equipment_ar ?? seed.equipment_ar,
+          safe_alternatives: old.safe_alternatives ?? seed.safe_alternatives,
+          image_urls: seed.image_urls,
+          catalog_version: bundledCatalogVersion,
+        } : seed;
+      });
+      // Retain legacy references, but omit superseded bundled placeholders from
+      // search. Never remove server rows or any workout history during an upgrade.
+      for (const old of existing) {
+        if (old.source === "seed" && !currentSlugs.has(old.slug)) {
+          await db.exercises.update(old.id, { is_active: false });
+        }
+      }
+      await db.exercises.bulkPut(rows);
+      await db.catalog_meta.put({
+        key: "exercise-library", version: bundledCatalogVersion,
+        exercise_count: rows.length, seeded_at: new Date().toISOString(),
+      });
+      return rows.length;
+    });
+  })().finally(() => { seedInFlight = null; });
+  return seedInFlight;
 }

@@ -47,7 +47,16 @@ const client = {
   },
   from(table) {
     assert.equal(table, "workout_logs");
-    return { upsert: (row) => ({ abortSignal: async () => {
+    return { delete: () => {
+      const filters = {};
+      const query = { eq: (key, value) => { filters[key] = value; return query; }, abortSignal: async () => {
+        assert.equal(filters.user_id, signedInUser);
+        workouts.delete(filters.id);
+        if (loseNextResponse) { loseNextResponse = false; throw new Error("Delete response lost after commit"); }
+        return { error: null };
+      } };
+      return query;
+    }, upsert: (row) => ({ abortSignal: async () => {
       assert.equal(row.user_id, signedInUser);
       workouts.set(row.id, row);
       if (loseNextResponse) { loseNextResponse = false; throw new Error("Wi-Fi response lost after commit"); }
@@ -72,6 +81,25 @@ async function reset() {
 async function run() {
   await reset();
   const day = "2026-12-12";
+  const pendingSet = await engine.logWorkoutSet({ exercise_name_en: "Squat", set_number: 1, weight_kg: 20, reps: 8 });
+  await engine.undoWorkoutSet(pendingSet.id);
+  assert.equal((await db.workout_logs.get(pendingSet.id)).is_deleted, true, "undo immediately hides the local set");
+  await engine.syncPendingMutations();
+  assert.equal(workouts.has(pendingSet.id), false, "undo while offline sends insert then deletion in order");
+  assert.equal(await db.sync_queue.count(), 0);
+  const syncedSet = await engine.logWorkoutSet({ exercise_name_en: "Row", set_number: 1, weight_kg: 10, reps: 10 });
+  await engine.syncPendingMutations();
+  await engine.undoWorkoutSet(syncedSet.id);
+  loseNextResponse = true;
+  await engine.syncPendingMutations();
+  assert.equal(workouts.has(syncedSet.id), false, "remote deletion committed even with a lost response");
+  await db.sync_queue.toCollection().modify({ next_retry_at: 0 });
+  await engine.syncPendingMutations();
+  assert.equal(await db.sync_queue.count(), 0, "retrying deletion is idempotent");
+  await engine.incrementWater(250, day);
+  await engine.saveNutrition(130, 2100, day);
+  assert.equal((await db.daily_trackers.get(`${ownerA}:${day}`)).water_ml, 250, "nutrition preserves hydration");
+  await reset();
   await Promise.all(Array.from({ length: 20 }, () => engine.incrementWater(250, day)));
   assert.equal((await db.daily_trackers.get(`${ownerA}:${day}`)).water_ml, 5000);
   assert.equal(await db.sync_queue.count(), 20, "each tap gets its own immutable queue item");

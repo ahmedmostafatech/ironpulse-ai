@@ -16,6 +16,7 @@ let rateError = null;
 let allowed = true;
 let matches = [];
 let saved = false;
+let savedPayload;
 let catalog = [];
 let rpcCalls = [];
 
@@ -23,7 +24,7 @@ const userClient = {
   auth: { getUser: async () => ({ data: { user: userId ? { id: userId } : null }, error: null }) },
   from: (table) => {
     if (table === "workout_plans") return {
-      insert: () => { saved = true; return { select: () => ({ single: async () => ({ data: { id: "saved" }, error: null }) }) }; },
+      insert: (payload) => { saved = true; savedPayload = payload; return { select: () => ({ single: async () => ({ data: { id: "saved" }, error: null }) }) }; },
     };
     return { select: () => ({ eq: () => ({ order: () => ({ limit: async () => ({ data: catalog, error: null }) }) }) }) };
   },
@@ -72,7 +73,7 @@ function setGeminiResponse(answer) {
 
 test.beforeEach(() => {
   userId = "11111111-1111-4111-8111-111111111111";
-  rateError = null; allowed = true; saved = false; rpcCalls = []; catalog = [];
+  rateError = null; allowed = true; saved = false; savedPayload = undefined; rpcCalls = []; catalog = [];
   matches = [{ id: documentId, title: "Training", content_en: "Evidence about training", content_ar: "", citation_label: "ACSM", authors_or_org: "ACSM", source_url: "https://example.org/source", similarity: 0.8 }];
   process.env.GEMINI_API_KEY = "test-only";
 });
@@ -158,6 +159,69 @@ test("planner excludes a contraindicated exercise before generation", async () =
   assert.equal(response.status, 422);
   assert.equal((await response.json()).error.code, "no_suitable_exercises");
   assert.equal(saved, false);
+});
+
+test("family profiles reject underage adults and excessive youth frequency", () => {
+  assert.equal(generatePlanInput.safeParse({ ...validInput, metrics: { ...validInput.metrics, age: 14 } }).success, false);
+  assert.equal(generatePlanInput.safeParse({ ...validInput, family_role: "youth" }).success, false);
+  assert.equal(generatePlanInput.safeParse({ ...validInput, family_role: "youth", metrics: { ...validInput.metrics, age: 14 }, days_per_week: 4 }).success, false);
+  assert.equal(generatePlanInput.safeParse({ ...validInput, family_role: "youth", metrics: { ...validInput.metrics, age: 14 }, goal: "fat_loss" }).success, false);
+  assert.equal(generatePlanInput.safeParse({ ...validInput, family_role: "youth", metrics: { ...validInput.metrics, age: 14 }, days_per_week: 3 }).success, true);
+});
+
+test("planner stops for reported symptoms that need assessment", async () => {
+  const response = await planner.POST(request({ ...validInput, medical_notes: "Chest pain during exercise" }));
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).error.code, "assessment_required");
+  assert.equal(saved, false);
+});
+
+test("planner calculates catalog loads and nutrition instead of trusting model estimates", async () => {
+  catalog = [{ id: exerciseId, slug: "neutral-grip-dumbbell-press", name_en: "Neutral-Grip Dumbbell Bench Press", name_ar: "ضغط الصدر", target_muscles: ["chest"], contraindications: [], equipment: ["dumbbells", "bench"], difficulty: "beginner" }];
+  setGeminiResponse({
+    title: "Plan", summary: "Plan summary", days: [{ day: 1, name: "Day 1", exercises: [{
+      exercise_id: exerciseId, sets: 3, reps_min: 8, reps_max: 12, rest_seconds: 90, notes: "Steady pace",
+    }] }], notes: [], source_ids: [documentId],
+  });
+  const response = await planner.POST(request(validInput));
+  assert.equal(response.status, 201);
+  const exercise = savedPayload.plan.days[0].exercises[0];
+  assert.equal(exercise.exercise_slug, "neutral-grip-dumbbell-press");
+  assert.equal(exercise.starting_weight_kg, 3);
+  assert.equal(exercise.load_unit, "per_hand_kg");
+  assert.equal(exercise.rep_unit, "repetitions");
+  assert.equal(savedPayload.plan.nutrition.protein_g, 120);
+  assert.equal(typeof savedPayload.plan.nutrition.calories, "number");
+});
+
+test("youth generation excludes external loads and omits restrictive nutrition targets", async () => {
+  catalog = [{ id: exerciseId, slug: "push-up", name_en: "Push-Up", name_ar: "ضغط", target_muscles: ["chest"], contraindications: [], equipment: [], difficulty: "beginner" }];
+  setGeminiResponse({
+    title: "Youth plan", summary: "Supervised technique", days: [{ day: 1, name: "Practice", exercises: [{
+      exercise_id: exerciseId, sets: 2, reps_min: 8, reps_max: 12, rest_seconds: 90, notes: "Supervised practice",
+    }] }], notes: [], source_ids: [documentId],
+  });
+  const response = await planner.POST(request({ ...validInput, family_role: "youth", metrics: { ...validInput.metrics, age: 14 } }));
+  assert.equal(response.status, 201);
+  assert.equal(savedPayload.plan.days[0].exercises[0].starting_weight_kg, 0);
+  assert.equal(savedPayload.plan.days[0].exercises[0].load_status, "bodyweight_only");
+  assert.equal(savedPayload.plan.days[0].exercises[0].rpe, 6);
+  assert.equal(savedPayload.plan.nutrition.calories, null);
+  assert.equal(savedPayload.plan.nutrition.protein_g, null);
+});
+
+test("medical notes force individual load calibration and nutrition guidance", async () => {
+  catalog = [{ id: exerciseId, slug: "neutral-grip-dumbbell-press", name_en: "Neutral-Grip Dumbbell Bench Press", name_ar: "ضغط الصدر", target_muscles: ["chest"], contraindications: [], equipment: ["dumbbells"], difficulty: "beginner" }];
+  setGeminiResponse({
+    title: "Plan", summary: "Plan summary", days: [{ day: 1, name: "Day 1", exercises: [{
+      exercise_id: exerciseId, sets: 2, reps_min: 8, reps_max: 12, rest_seconds: 90, notes: "Calibrate with guidance",
+    }] }], notes: [], source_ids: [documentId],
+  });
+  const response = await planner.POST(request({ ...validInput, medical_notes: "Doctor advised individual assessment." }));
+  assert.equal(response.status, 201);
+  assert.equal(savedPayload.plan.days[0].exercises[0].starting_weight_kg, 0);
+  assert.equal(savedPayload.plan.days[0].exercises[0].load_status, "requires_calibration");
+  assert.equal(savedPayload.plan.nutrition.calories, null);
 });
 
 test("error responses hide upstream secrets and include retry/security headers", async () => {

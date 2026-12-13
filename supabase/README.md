@@ -12,6 +12,8 @@ npx supabase db lint --remote=hlxamsxcbdrqughmoigh --schema public --fail-on err
 
 On December 12, 2026, the push completed successfully with the existing CLI login and no database password prompt. Read-only migration-history verification confirmed both `0001_init_security_and_schema.sql` and `0002_rag_and_exercises.sql` were applied. Remote lint reported no schema errors. All nine application tables have RLS enabled; the workout-log write policy also requires ownership of any referenced workout plan. RAG documents and their retrieval function are inaccessible to browser roles.
 
+The media pipeline subsequently verified migrations through `0005`, applied the additive `0006_exercise_rep_units.sql` repair, and seeded 886 exercises through the CLI without a password prompt or embedding requests. Remote readback confirmed 880 `free-exercise-db` rows with 1,746 local image paths and six retained curated rows; all 886 have repetition units. The repair is needed because the deployed version of `0002` predates that column. Existing exercise UUIDs are preserved by the slug upsert. See [`scripts/media/README.md`](../scripts/media/README.md) for download and offline verification commands.
+
 Run remote CLI database commands sequentially: commands that initialise temporary login roles can interfere with concurrent connections. If a later command requires the project database password, use a masked PowerShell prompt and remove the temporary environment value afterward:
 
 ```powershell
