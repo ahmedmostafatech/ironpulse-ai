@@ -28,11 +28,10 @@ export function useApp() {
   return context;
 }
 
-const displayDefaults: DisplayPreferences = { language: "en", theme: "light", senior_mode: false };
+const displayDefaults: DisplayPreferences = { language: "ar", theme: "light", senior_mode: false };
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const boundedNumber = (value: unknown, min: number, max: number, integer = false): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value));
-const isLanguage = (value: unknown): value is Language => value === "en" || value === "ar";
 const isTheme = (value: unknown): value is AppProfile["theme"] => value === "light" || value === "dark";
 const isRole = (value: unknown): value is AppProfile["family_role"] => value === "adult" || value === "senior" || value === "youth";
 const isGoal = (value: unknown): value is AppProfile["goal"] => ["muscle_gain", "fat_loss", "strength", "general_fitness"].includes(String(value));
@@ -60,7 +59,7 @@ function cleanProfile(value: unknown, fallback: AppProfile, id: string): AppProf
     medical_notes: typeof data.medical_notes === "string" ? data.medical_notes.slice(0, 2_000) : fallback.medical_notes,
     senior_mode: typeof data.senior_mode === "boolean" ? data.senior_mode : fallback.senior_mode,
     theme: isTheme(data.theme) ? data.theme : fallback.theme,
-    language: isLanguage(data.language) ? data.language : fallback.language,
+    language: "ar",
     onboarding_completed: typeof data.onboarding_completed === "boolean" ? data.onboarding_completed : fallback.onboarding_completed,
   };
 }
@@ -73,7 +72,7 @@ function publicPreferences(): DisplayPreferences {
   try {
     const data: unknown = JSON.parse(localStorage.getItem("ironpulse-display") ?? "{}");
     if (!isObject(data)) return displayDefaults;
-    return { language: isLanguage(data.language) ? data.language : "en",
+    return { language: "ar",
       theme: isTheme(data.theme) ? data.theme : "light", senior_mode: data.senior_mode === true };
   } catch { return displayDefaults; }
 }
@@ -86,7 +85,7 @@ function assertPatch(patch: Partial<AppProfile>, id: string | null) {
     height_cm: (value) => boundedNumber(value, 80, 250), weight_kg: (value) => boundedNumber(value, 20, 350),
     goal: isGoal, days_per_week: (value) => boundedNumber(value, 1, 6, true), injuries: isInjuries,
     medical_notes: (value) => typeof value === "string" && value.length <= 2_000,
-    senior_mode: (value) => typeof value === "boolean", theme: isTheme, language: isLanguage,
+    senior_mode: (value) => typeof value === "boolean", theme: isTheme, language: (value) => value === "ar",
     onboarding_completed: (value) => typeof value === "boolean",
   };
   for (const [key, value] of Object.entries(patch)) {
@@ -233,7 +232,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const value = cleanProfile({
             ...preferences,
             display_name: typeof row.display_name === "string" ? row.display_name : base.display_name,
-            language: isLanguage(row.preferred_language) ? row.preferred_language : preferences.language,
             senior_mode: typeof row.high_contrast === "boolean" ? row.high_contrast : preferences.senior_mode,
           }, base, id);
           const applied = await db.transaction("rw", db.profiles, async () => {
