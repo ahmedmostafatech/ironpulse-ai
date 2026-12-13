@@ -20,7 +20,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 # Optional model overrides. Corpus and query embeddings must use the SAME model
 # and 768 dimensions. Defaults are shown here.
-GEMINI_GENERATION_MODEL=gemini-2.5-flash
+GEMINI_GENERATION_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 ```
 

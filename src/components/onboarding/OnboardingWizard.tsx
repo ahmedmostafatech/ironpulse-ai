@@ -131,11 +131,16 @@ export function OnboardingWizard() {
     try {
       let generated = result;
       if (!generated) {
+        // Commit the complete draft locally before any network request so a
+        // failed attempt or reload can resume from the saved answers.
+        await updateProfile(profilePatch());
+        if (currentUser.current !== ownerId) return;
         if (!navigator.onLine) throw new Error(t("Connect to the internet to generate your plan. Your details are saved on this device.", "اتصل بالإنترنت لإنشاء خطتك. بياناتك محفوظة على هذا الجهاز."));
         const controller = new AbortController();
         requestController.current = controller;
-        const timeout = window.setTimeout(() => controller.abort(), 100_000);
+        const timeout = window.setTimeout(() => controller.abort(), 165_000);
         let response: Response;
+        let body: { error?: { message?: unknown }; plan?: unknown };
         try {
           response = await fetch("/api/ai/generate-plan", {
             method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
@@ -146,8 +151,8 @@ export function OnboardingWizard() {
               equipment: [], language,
             }),
           });
+          body = await response.json();
         } finally { window.clearTimeout(timeout); }
-        const body = await response.json();
         if (!response.ok) {
           const english = typeof body.error?.message === "string" ? body.error.message : "Your plan could not be generated. Please try again.";
           const arabic = response.status === 401 ? "سجل الدخول لإنشاء خطتك."
@@ -158,6 +163,7 @@ export function OnboardingWizard() {
         }
         const checked = planResponse.safeParse(body.plan);
         if (!checked.success) throw new Error(t("The plan response was incomplete. Please try again.", "لم تكتمل بيانات الخطة. حاول مرة أخرى."));
+        if (currentUser.current !== ownerId) return;
         generated = checked.data;
         setResult(generated);
       }
@@ -176,6 +182,7 @@ export function OnboardingWizard() {
       await updateProfile({ ...profilePatch(), onboarding_completed: true });
       setSaved(true);
     } catch (cause) {
+      if (currentUser.current !== ownerId) return;
       setError(cause instanceof DOMException && cause.name === "AbortError"
         ? t("Generation took too long. Please retry when your connection is stable.", "استغرق إنشاء الخطة وقتاً طويلاً. أعد المحاولة مع اتصال مستقر.")
         : cause instanceof Error ? cause.message : t("Your plan could not be saved. Please retry.", "تعذر حفظ خطتك. حاول مرة أخرى."));

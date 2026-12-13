@@ -8,16 +8,35 @@ export function parseDocuments(data: unknown): RagDocument[] {
   return parsed.data.map((document) => ({ ...document, content: document.content.slice(0, 6_000) }));
 }
 
-export async function retrieveDocuments(admin: ReturnType<typeof createAdminClient>, embedding: number[]) {
+export async function retrieveDocuments(admin: ReturnType<typeof createAdminClient>, embedding: number[], signal?: AbortSignal) {
+  const model = process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001";
   const { data, error } = await admin.rpc("match_rag_documents", {
     query_embedding: embedding,
     match_threshold: 0.45,
     match_count: 6,
     filter_topic: null,
-    filter_embedding_model: process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001",
-  });
-  if (error) throw new ApiError(503, "knowledge_unavailable", "The knowledge library is temporarily unavailable.");
-  return parseDocuments(data);
+    filter_embedding_model: model,
+  }).abortSignal(AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]));
+  if (error) throw new ApiError(503, "retrieval_rpc_failed", "The knowledge library is temporarily unavailable.", undefined,
+    { stage: "retrieval_rpc", databaseCode: error.code });
+  if (data === null || (Array.isArray(data) && data.length === 0)) {
+    // A no-match result may mean an unpopulated/model-mismatched corpus or a
+    // legitimate similarity miss. Distinguish those without reading its text.
+    const { count, error: countError } = await admin.from("rag_documents")
+      .select("id", { count: "exact", head: true }).eq("embedding_model", model)
+      .not("embedding", "is", null).not("source_chunk_id", "is", null)
+      .abortSignal(AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]));
+    if (countError) throw new ApiError(503, "knowledge_query_failed", "The knowledge library is temporarily unavailable.", undefined,
+      { stage: "embeddings_query", databaseCode: countError.code });
+    if (!count) throw new ApiError(503, "embeddings_missing", "The knowledge library has not been prepared for this AI model.", undefined,
+      { stage: "embeddings_missing" });
+    return [];
+  }
+  try {
+    return parseDocuments(data);
+  } catch {
+    throw new ApiError(502, "invalid_knowledge_data", "The knowledge library could not be read.", undefined, { stage: "retrieval_validation" });
+  }
 }
 
 export function citationsFor(sourceIds: string[], documents: RagDocument[]) {

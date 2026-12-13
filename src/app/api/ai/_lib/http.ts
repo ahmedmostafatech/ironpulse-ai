@@ -8,6 +8,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly retryAfter?: number,
+    readonly diagnostic?: { stage: string; httpStatus?: number; upstreamStatus?: unknown; databaseCode?: unknown },
   ) {
     super(message);
   }
@@ -25,8 +26,21 @@ export function jsonResponse(body: unknown, status = 200, extraHeaders?: Headers
   return response;
 }
 
-export function errorResponse(error: unknown) {
+export function errorResponse(error: unknown, stage?: string) {
   const known = error instanceof ApiError;
+  if (stage || (known && error.diagnostic)) {
+    const diagnostic = known ? error.diagnostic : undefined;
+    // Never log error messages, bodies, prompts, validation values or user IDs.
+    const upstreamStatuses = ["OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS",
+      "PERMISSION_DENIED", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"];
+    console.error("[ai] request failed", {
+      stage: diagnostic?.stage ?? stage,
+      code: known ? error.code : "internal_error",
+      httpStatus: diagnostic?.httpStatus,
+      upstreamStatus: typeof diagnostic?.upstreamStatus === "string" && upstreamStatuses.includes(diagnostic.upstreamStatus) ? diagnostic.upstreamStatus : undefined,
+      databaseCode: typeof diagnostic?.databaseCode === "string" && /^(?:[A-Z0-9]{5}|PGRST\d{3})$/.test(diagnostic.databaseCode) ? diagnostic.databaseCode : undefined,
+    });
+  }
   return jsonResponse({
     error: {
       code: known ? error.code : "internal_error",
@@ -81,7 +95,7 @@ export async function readJsonBody(request: Request, maxBytes = 16_384): Promise
   }
 }
 
-export async function authenticatedContext(scope: "generate-plan" | "coach") {
+export async function authenticatedContext(scope: "generate-plan" | "coach", signal?: AbortSignal) {
   let supabase: Awaited<ReturnType<typeof createClient>>;
   let admin: ReturnType<typeof createAdminClient>;
   try {
@@ -101,18 +115,22 @@ export async function authenticatedContext(scope: "generate-plan" | "coach") {
   try {
     admin = createAdminClient();
   } catch {
-    throw new ApiError(503, "service_unavailable", "AI coaching is not configured.");
+    const code = !(process.env.SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim())
+      ? "supabase_url_missing" : !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+        ? "supabase_service_key_missing" : "supabase_config_invalid";
+    throw new ApiError(503, code, "AI coaching is not configured.", undefined, { stage: "supabase_configuration" });
   }
   const { data, error } = await admin.rpc("consume_ai_rate_limit", {
     p_user_id: userId,
     p_scope: scope,
     p_limit: scope === "generate-plan" ? 5 : 30,
     p_window_seconds: 3600,
-  });
+  }).abortSignal(AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]));
   const limit = Array.isArray(data) ? data[0] : null;
   if (error || !limit || typeof limit.allowed !== "boolean"
     || !Number.isFinite(limit.retry_after_seconds)) {
-    throw new ApiError(503, "rate_limit_unavailable", "AI coaching is temporarily unavailable.");
+    throw new ApiError(503, "rate_limit_unavailable", "AI coaching is temporarily unavailable.", undefined,
+      { stage: "rate_limit_query", databaseCode: error?.code });
   }
   if (!limit.allowed) {
     throw new ApiError(429, "rate_limited", "Too many requests. Please try again later.",
