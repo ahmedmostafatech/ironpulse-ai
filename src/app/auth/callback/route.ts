@@ -3,18 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-function appOrigin(request: NextRequest): string {
-  const configured = process.env.NEXT_PUBLIC_APP_URL;
-  if (configured) {
-    const url = new URL(configured);
-    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
-      throw new Error("NEXT_PUBLIC_APP_URL must be an HTTP(S) origin.");
-    }
-    return url.origin;
-  }
-  return request.nextUrl.origin;
-}
-
 function safeNextPath(path: string | null, origin: string): string {
   if (!path?.startsWith("/") || path.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(path)) {
     return "/dashboard";
@@ -52,46 +40,76 @@ function avatarUrl(value: unknown): string | null {
 }
 
 export async function GET(request: NextRequest) {
-  let origin = request.nextUrl.origin;
-  let nextPath = "/dashboard";
+  // Stay on the host that owns the browser's PKCE verifier and session cookies.
+  const origin = request.nextUrl.origin;
+  const nextPath = safeNextPath(request.nextUrl.searchParams.get("next"), origin);
+  const code = request.nextUrl.searchParams.get("code");
+  const loginUrl = new URL("/login", origin);
+  loginUrl.searchParams.set("next", nextPath);
+  if (!code && !request.nextUrl.searchParams.has("error")) return redirect(loginUrl);
+
   let failure = "oauth_callback";
+  let stage = "provider";
 
   try {
-    origin = appOrigin(request);
-    nextPath = safeNextPath(request.nextUrl.searchParams.get("next"), origin);
-    const code = request.nextUrl.searchParams.get("code");
-    if (code && code.length <= 4096 && !request.nextUrl.searchParams.has("error")) {
-      const supabase = await createClient();
-      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-      if (!exchangeError) {
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (!userError && user) {
-          // Concurrent first callbacks are safe, and later sign-ins never reset
-          // the athlete's profile preferences or manually edited display name.
-          const { error: profileError } = await supabase.from("profiles").upsert({
-            user_id: user.id,
-            display_name: metadataText(user.user_metadata?.full_name, 200)
-              ?? metadataText(user.user_metadata?.name, 200)
-              ?? "Athlete",
-            avatar_url: avatarUrl(user.user_metadata?.avatar_url ?? user.user_metadata?.picture),
-          }, { onConflict: "user_id", ignoreDuplicates: true });
-
-          if (!profileError) {
-            const { data: profile } = await supabase.from("profiles").select("preferences")
-              .eq("user_id", user.id).maybeSingle();
-            const completed = profile?.preferences?.onboarding_completed === true;
-            return redirect(new URL(completed ? nextPath : "/onboarding", origin));
-          }
-          failure = "profile_setup";
-        }
-      }
+    if (request.nextUrl.searchParams.has("error")) {
+      throw {
+        name: "OAuthProviderError",
+        code: request.nextUrl.searchParams.get("error_code") ?? request.nextUrl.searchParams.get("error"),
+        message: request.nextUrl.searchParams.get("error_description") ?? "Google authorization failed.",
+      };
     }
-  } catch {
-    // Avoid exposing provider responses, tokens, SQL details, or configuration.
+    stage = "code_validation";
+    if (!code || code.length > 4096) throw new Error("Missing or invalid OAuth authorization code.");
+    stage = "client_configuration";
+    const supabase = await createClient();
+    stage = "code_exchange";
+    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeError) throw exchangeError;
+
+    stage = "user_lookup";
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError) throw userError;
+    if (!user) throw new Error("No authenticated user after OAuth code exchange.");
+
+    failure = "profile_setup";
+    stage = "profile_setup";
+    // Concurrent first callbacks are safe, and later sign-ins never reset
+    // the athlete's profile preferences or manually edited display name.
+    const { error: profileError } = await supabase.from("profiles").upsert({
+      user_id: user.id,
+      display_name: metadataText(user.user_metadata?.full_name, 200)
+        ?? metadataText(user.user_metadata?.name, 200)
+        ?? "Athlete",
+      avatar_url: avatarUrl(user.user_metadata?.avatar_url ?? user.user_metadata?.picture),
+    }, { onConflict: "user_id", ignoreDuplicates: true });
+    if (profileError) throw profileError;
+
+    stage = "profile_lookup";
+    const { data: profile, error: profileReadError } = await supabase.from("profiles").select("preferences")
+      .eq("user_id", user.id).maybeSingle();
+    if (profileReadError) throw profileReadError;
+    if (!profile) throw new Error("The authenticated user's profile could not be loaded.");
+    const completed = profile.preferences?.onboarding_completed === true;
+    return redirect(new URL(completed ? nextPath : "/onboarding", origin));
+  } catch (error) {
+    // Log diagnostic fields only, never the callback URL, code, tokens or user data.
+    const details = error && typeof error === "object" ? error as Record<string, unknown> : {};
+    console.error("[auth/callback] Google sign-in failed", {
+      stage,
+      name: metadataText(details.name, 100),
+      message: metadataText(details.message, 500) ?? "Unknown OAuth callback error.",
+      code: metadataText(details.code, 100),
+      status: typeof details.status === "number" ? details.status : undefined,
+    });
   }
 
-  const loginUrl = new URL("/login", origin);
+  const attempt = crypto.randomUUID();
   loginUrl.searchParams.set("error", failure);
-  loginUrl.searchParams.set("next", nextPath);
-  return redirect(loginUrl);
+  loginUrl.searchParams.set("attempt", attempt);
+  const response = redirect(loginUrl);
+  response.cookies.set("ironpulse-oauth-error", attempt, {
+    httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", path: "/login", maxAge: 60,
+  });
+  return response;
 }

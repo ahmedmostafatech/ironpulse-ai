@@ -18,7 +18,8 @@ export function GoogleOAuthButton({ next }: { next?: string }) {
       }
       const { error } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback.toString() } });
       if (error) throw error;
-    } catch {
+    } catch (error) {
+      console.error("[auth] Google sign-in could not start", error);
       setError(t("Google sign-in could not start. Check the connection and Supabase configuration, then try again.", "تعذر بدء تسجيل الدخول باستخدام Google. تحقق من الاتصال وإعدادات Supabase ثم حاول مجدداً."));
       setBusy(false);
     }
