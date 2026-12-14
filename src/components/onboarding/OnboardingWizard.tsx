@@ -135,7 +135,7 @@ export function OnboardingWizard() {
         // failed attempt or reload can resume from the saved answers.
         await updateProfile(profilePatch());
         if (currentUser.current !== ownerId) return;
-        if (!navigator.onLine) throw new Error(t("Connect to the internet to generate your plan. Your details are saved on this device.", "اتصل بالإنترنت لإنشاء خطتك. بياناتك محفوظة على هذا الجهاز."));
+        if (!navigator.onLine) throw new Error(t("Connect to the internet to generate your plan. Your details are saved.", "اتصل بالإنترنت لإنشاء خطتك. بياناتك محفوظة."));
         const controller = new AbortController();
         requestController.current = controller;
         const timeout = window.setTimeout(() => controller.abort(), 165_000);
@@ -154,7 +154,10 @@ export function OnboardingWizard() {
           body = await response.json();
         } finally { window.clearTimeout(timeout); }
         if (!response.ok) {
-          const english = typeof body.error?.message === "string" ? body.error.message : "Your plan could not be generated. Please try again.";
+          const english = response.status === 401 ? "Sign in to create your plan."
+            : response.status === 429 ? "You have reached the request limit. Please try again later."
+              : response.status === 422 ? "We could not find suitable exercises or evidence for these restrictions. Review your details or consult a professional."
+                : "Your plan could not be created right now. Your details are saved and you can try again.";
           const arabic = response.status === 401 ? "سجل الدخول لإنشاء خطتك."
             : response.status === 429 ? "وصلت إلى حد الطلبات. حاول لاحقاً."
               : response.status === 422 ? "لم نجد تمارين أو أدلة كافية لهذه القيود. راجع بياناتك أو استشر مختصاً."
@@ -210,10 +213,10 @@ export function OnboardingWizard() {
 
   return (
     <main id="main-content" className={cn("app-page", styles.page)}>
-      <header className={styles.intro}>
+      <div className={styles.intro}>
         <h1 className="page-heading">{t("Built around you.", "خطتك على مقاسك.")}</h1>
         <p className="muted">{t("Four simple steps. One focused training week.", "أربع خطوات بسيطة. وأسبوع تدريبي واضح.")}</p>
-      </header>
+      </div>
       <div className={styles.layout}>
         <aside className={styles.sidebar} aria-label={t("Onboarding progress", "تقدم الإعداد")}>
           <ol className={styles.steps}>
@@ -268,15 +271,15 @@ export function OnboardingWizard() {
               {!saved && <>
                 <p className="muted">{t("Your weekly split, starting weights and daily nutrition guidance — grounded in our research library.", "تقسيم أسبوعك وأوزان البداية وإرشادات التغذية اليومية، استناداً إلى مكتبتنا البحثية.")}</p>
                 <dl className={styles.review}><div><dt>{t("Profile", "الملف")}</dt><dd>{roles.find((role) => role.id === draft.family_role)?.name}</dd></div><div><dt>{t("Measurements", "القياسات")}</dt><dd className={styles.measurementSummary}><bdi dir="auto"><bdi dir="ltr">{draft.age}</bdi> {t("years", "سنة")}</bdi> · <bdi dir="auto"><bdi dir="ltr">{draft.height_cm}</bdi> {t("cm", "سم")}</bdi> · <bdi dir="auto"><bdi dir="ltr">{draft.weight_kg}</bdi> {t("kg", "كجم")}</bdi></dd></div><div><dt>{t("Direction", "الهدف")}</dt><dd>{goals.find((goal) => goal.id === draft.goal)?.name}</dd></div><div><dt>{t("Weekly rhythm", "الإيقاع الأسبوعي")}</dt><dd><bdi dir="auto"><bdi dir="ltr">{draft.days_per_week}</bdi> {t("training days", "أيام تدريب")}</bdi></dd></div><div><dt>{t("Health context", "الحالة الصحية")}</dt><dd>{draft.injuries.length ? injuries.filter((entry) => draft.injuries.includes(entry.id)).map((entry) => entry.name).join(" · ") : t("No listed conditions", "لا توجد حالات محددة")}{draft.medical_notes && ` · ${t("Notes included", "ملاحظات مرفقة")}`}</dd></div></dl>
-                <div className={styles.generationNote}><Sparkles size={22} aria-hidden="true" /><div><strong>{t("Made for your starting point.", "مصممة لنقطة بدايتك.")}</strong><p className="muted">{t("Weights are estimates to calibrate during your warm-up. Your plan saves online and on this device for the gym.", "الأوزان تقديرات تُراجع أثناء الإحماء. تُحفظ خطتك عبر الإنترنت وعلى هذا الجهاز لاستخدامها في الجيم.")}</p></div></div>
+                <div className={styles.generationNote}><Sparkles size={22} aria-hidden="true" /><div><strong>{t("Made for your starting point.", "مصممة لنقطة بدايتك.")}</strong><p className="muted">{t("Weights are estimates to calibrate during your warm-up. Your plan will be ready for your next session.", "الأوزان تقديرات تُراجع أثناء الإحماء. ستكون خطتك جاهزة لجلستك القادمة.")}</p></div></div>
                 {!userId && <p className={styles.callout}>{t("Sign in with Google to create and save your personal plan.", "سجّل الدخول بجوجل لإنشاء خطتك الشخصية وحفظها.")} <Link href="/login?next=/onboarding">{t("Sign in", "تسجيل الدخول")}</Link></p>}
                 {busy && <p role="status" className={styles.callout}><LoaderCircle size={20} className={styles.spin} aria-hidden="true" />{t("Finding relevant research and building your week. This can take up to a minute…", "نبحث عن الأدلة ونبني أسبوعك التدريبي. قد يستغرق ذلك دقيقة…")}</p>}
-                <div className={styles.actions}><button type="button" className="button button-secondary" disabled={busy || !!result} onClick={() => { setStep(2); setError(""); }}><ArrowLeft size={17} aria-hidden="true" />{t("Back", "رجوع")}</button><button type="button" className="button button-primary" disabled={busy || !userId} onClick={generate}><Sparkles size={18} aria-hidden="true" />{busy ? t("Building your plan…", "جارٍ إنشاء خطتك…") : result ? t("Retry saving on this device", "إعادة الحفظ على هذا الجهاز") : t("Generate my plan", "إنشاء خطتي")}</button></div>
+                <div className={styles.actions}><button type="button" className="button button-secondary" disabled={busy || !!result} onClick={() => { setStep(2); setError(""); }}><ArrowLeft size={17} aria-hidden="true" />{t("Back", "رجوع")}</button><button type="button" className="button button-primary" disabled={busy || !userId} onClick={generate}><Sparkles size={18} aria-hidden="true" />{busy ? t("Building your plan…", "جارٍ إنشاء خطتك…") : result ? t("Retry saving my plan", "إعادة حفظ خطتي") : t("Generate my plan", "إنشاء خطتي")}</button></div>
               </>}
-              {saved && result && <div className={styles.success}><div className={styles.successIcon}><CheckCircle2 size={32} aria-hidden="true" /></div><h3>{result.title}</h3><p className="muted">{t("Saved to your account and ready offline on this device.", "حُفظت في حسابك وأصبحت جاهزة دون إنترنت على هذا الجهاز.")}</p><div className={styles.planDays}>{result.plan.days.map((day) => <div key={day.day}><span className="mono"><bdi dir="ltr">0{day.day}</bdi></span><strong>{day.name}</strong><span className="muted"><bdi dir="ltr">{day.exercises.length}</bdi> {t("exercises", "تمارين")}</span></div>)}</div><div className={styles.nutritionSummary}>{result.plan.nutrition.calories !== null && <bdi dir="auto"><bdi className="mono" dir="ltr">{result.plan.nutrition.calories}</bdi> {t("kcal / day", "سعرة حرارية يومياً")}</bdi>}{result.plan.nutrition.protein_g !== null && <bdi dir="auto"><bdi className="mono" dir="ltr">{result.plan.nutrition.protein_g}</bdi> {t("g protein", "جم بروتين")}</bdi>}</div><p className="muted">{result.plan.nutrition.note}</p><Link className="button button-primary" href="/dashboard">{t("Open my command center", "افتح مركز تدريبي")}<ArrowRight size={18} aria-hidden="true" /></Link></div>}
+              {saved && result && <div className={styles.success}><div className={styles.successIcon}><CheckCircle2 size={32} aria-hidden="true" /></div><h3>{result.title}</h3><p className="muted">{t("Your plan is saved and ready for your next session.", "حُفظت خطتك وأصبحت جاهزة لجلستك القادمة.")}</p><div className={styles.planDays}>{result.plan.days.map((day) => <div key={day.day}><span className="mono"><bdi dir="ltr">0{day.day}</bdi></span><strong>{day.name}</strong><span className="muted"><bdi dir="ltr">{day.exercises.length}</bdi> {t("exercises", "تمارين")}</span></div>)}</div><div className={styles.nutritionSummary}>{result.plan.nutrition.calories !== null && <bdi dir="auto"><bdi className="mono" dir="ltr">{result.plan.nutrition.calories}</bdi> {t("kcal / day", "سعرة حرارية يومياً")}</bdi>}{result.plan.nutrition.protein_g !== null && <bdi dir="auto"><bdi className="mono" dir="ltr">{result.plan.nutrition.protein_g}</bdi> {t("g protein", "جم بروتين")}</bdi>}</div><p className="muted">{result.plan.nutrition.note}</p><Link className="button button-primary" href="/dashboard">{t("Open my command center", "افتح مركز تدريبي")}<ArrowRight size={18} aria-hidden="true" /></Link></div>}
             </>}
           </>}
-          {error && <p role="alert" className={styles.error}>{error}{result && !saved ? ` ${t("Your plan is already saved online. Retry to finish the offline copy.", "خطتك محفوظة عبر الإنترنت. أعد المحاولة لإكمال النسخة المحلية.")}` : ""}</p>}
+          {error && <p role="alert" className={styles.error}>{error}{result && !saved ? ` ${t("Your plan is safe. Retry to finish saving it.", "خطتك محفوظة. أعد المحاولة لإكمال الحفظ.")}` : ""}</p>}
         </section>
       </div>
     </main>

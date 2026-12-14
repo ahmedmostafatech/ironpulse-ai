@@ -60,7 +60,7 @@ function browser(saved, { blocked = false, missingMeta = false } = {}) {
 
 const colors = {
   dark: { false: "#171a16", true: "#11140f" },
-  light: { false: "#f5f5f0", true: "#ffffff" },
+  light: { false: "#171a16", true: "#11140f" },
 };
 const preferenceCases = [
   ["first visit", null, "dark", false],
@@ -73,10 +73,10 @@ const preferenceCases = [
   ["empty object", "{}", "dark", false],
   ["invalid theme", '{"theme":"sepia"}', "dark", false],
   ["untrusted language", '{"language":"en"}', "dark", false],
-  ["nonboolean senior", '{"theme":"light","senior_mode":"true"}', "light", false],
-  ["light", '{"theme":"light"}', "light", false],
+  ["nonboolean senior", '{"theme":"light","senior_mode":"true"}', "dark", false],
+  ["light", '{"theme":"light"}', "dark", false],
   ["dark", '{"theme":"dark"}', "dark", false],
-  ["light senior", '{"theme":"light","senior_mode":true}', "light", true],
+  ["light senior", '{"theme":"light","senior_mode":true}', "dark", true],
   ["dark senior", '{"theme":"dark","senior_mode":true}', "dark", true],
   ["senior without theme", '{"senior_mode":true}', "dark", true],
   ["invalid theme with senior", '{"theme":[],"senior_mode":true}', "dark", true],
@@ -114,13 +114,13 @@ test("blocked storage keeps Arabic dark defaults usable before and after hydrati
   });
 });
 
-test("live theme and Senior Mode changes update document and browser chrome immediately", () => {
+test("legacy light preferences stay dark while Senior Mode updates immediately", () => {
   const page = browser(null, { blocked: true });
   page.bootstrap();
   for (const [theme, senior] of [["light", false], ["light", true], ["dark", true], ["dark", false]]) {
     page.api.applyDisplayPreferences({ language: "ar", theme, senior_mode: senior });
     assert.deepEqual(page.state(), {
-      language: "ar", direction: "rtl", theme, senior: String(senior), color: colors[theme][senior],
+      language: "ar", direction: "rtl", theme: "dark", senior: String(senior), color: colors[theme][senior],
     });
   }
 });
@@ -128,7 +128,7 @@ test("live theme and Senior Mode changes update document and browser chrome imme
 test("bootstrap and live application work without a theme-color meta element", () => {
   const page = browser('{"theme":"light","senior_mode":true}', { missingMeta: true });
   assert.doesNotThrow(() => page.bootstrap());
-  assert.equal(page.root.dataset.theme, "light");
+  assert.equal(page.root.dataset.theme, "dark");
   assert.equal(page.root.dataset.senior, "true");
   assert.doesNotThrow(() => page.api.applyDisplayPreferences({
     language: "ar", theme: "dark", senior_mode: false,

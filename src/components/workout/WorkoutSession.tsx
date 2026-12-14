@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronRight, Dumbbell, ShieldCheck, Undo2, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronRight, Dumbbell, ShieldCheck, Undo2 } from "lucide-react";
 import { useApp } from "@/components/app/AppProvider";
 import { db, type WorkoutLogRecord, type WorkoutPlanRecord } from "@/lib/offline/db";
 import { getOfflineOwner, logWorkoutSet, undoWorkoutSet } from "@/lib/offline/sync";
@@ -256,21 +256,19 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
   const exerciseName = current ? (language === "ar" ? current.name_ar : current.name_en) || (language === "ar" ? details?.name_ar : details?.name_en) || t("Exercise", "التمرين") : "";
   const youth = safeProfile?.family_role === "youth";
 
-  if (!validSession || (cached === null && remoteChecked) || (cached && !day) || loadError) return <main id="main-content" className="app-page workout-page"><div className="panel gym-empty"><Dumbbell size={34} /><h1>{t("Let’s find your workout.", "لنفتح تمرينك.")}</h1><p role={loadError ? "alert" : undefined}>{loadError === "storage" ? t("IndexedDB is unavailable. Enable browser storage to log a workout.", "التخزين المحلي غير متاح. فعّل تخزين المتصفح لتسجيل تمرينك.") : loadError === "remote" ? t("This plan could not be loaded. Reconnect and return from your dashboard.", "تعذّر تحميل الخطة. اتصل بالإنترنت وافتحها مجددًا من لوحتك.") : t("This session is unavailable on this device. Open your active plan from the dashboard.", "هذه الجلسة غير متاحة على هذا الجهاز. افتح خطتك النشطة من اللوحة.")}</p><Link className="button button-primary" href="/dashboard">{t("Back to dashboard", "العودة للوحة")}</Link></div></main>;
+  if (!validSession || (cached === null && remoteChecked) || (cached && !day) || loadError) return <main id="main-content" className="app-page workout-page"><div className="panel gym-empty"><Dumbbell size={34} /><h1>{t("Let’s find your workout.", "لنفتح تمرينك.")}</h1><p role={loadError ? "alert" : undefined}>{loadError === "storage" ? t("Your workout could not be opened. Allow site storage and try again.", "تعذّر فتح تمرينك. اسمح للموقع بحفظ البيانات وحاول مجددًا.") : loadError === "remote" ? t("This plan could not be loaded. Reconnect and return from your dashboard.", "تعذّر تحميل الخطة. اتصل بالإنترنت وافتحها مجددًا من لوحتك.") : t("This session is unavailable on this device. Open your active plan from the dashboard.", "هذه الجلسة غير متاحة على هذا الجهاز. افتح خطتك النشطة من اللوحة.")}</p><Link className="button button-primary" href="/dashboard">{t("Back to dashboard", "العودة للوحة")}</Link></div></main>;
   if (!current || !storageReady || cached === undefined) return <main id="main-content" className="app-page workout-page"><p role="status">{t("Loading your saved workout…", "جارٍ تحميل تمرينك المحفوظ…")}</p></main>;
 
   const logSet = async (setNumber: number, weight: number, reps: number) => {
     if (busy !== null || !profile || getOfflineOwner() !== ownerId) return;
     setBusy(setNumber);
-    const start = performance.now();
     try {
       await logWorkoutSet({ workout_plan_id: planId, exercise_id: current.exercise_id, exercise_slug: current.exercise_slug,
         exercise_name_en: current.name_en ?? details?.name_en ?? "Exercise", exercise_name_ar: current.name_ar ?? details?.name_ar,
         set_number: setNumber, weight_kg: weight, reps,
         notes: JSON.stringify({ session_id: sessionId, tracked_on: date, exercise_slot: index, rep_unit: current.rep_unit ?? "repetitions" }),
       });
-      const milliseconds = Math.round(performance.now() - start);
-      setStatus(t(`Set saved on this device in ${milliseconds} ms. Rest starts now.`, `حُفظت المجموعة على هذا الجهاز خلال ${milliseconds} ملّي ثانية. تبدأ الراحة الآن.`));
+      setStatus(t("Set saved. Rest starts now.", "حُفظت المجموعة. تبدأ الراحة الآن."));
       try { navigator.vibrate?.(40); } catch { /* The visual confirmation remains available. */ }
       timer.current?.start(current.rest_seconds);
     } finally { setBusy(null); }
@@ -283,7 +281,7 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
   const closeSwap = () => { swapDialog.current?.close(); swapOpener.current?.focus({ preventScroll: true }); };
 
   return <main id="main-content" className="app-page workout-page">
-    <div className="gym-page-heading"><div><Link href="/dashboard" className="gym-back"><ArrowLeft size={16} />{t("Command center", "مركز القيادة")}</Link><p className="eyebrow">{t("LIVE GYM MODE / YOUR PACE", "وضع الجيم / بإيقاعك")}</p><h1 className="page-heading">{day?.name}</h1></div><span className="gym-local-badge">{isOffline ? <WifiOff size={15} /> : <ShieldCheck size={15} />}{isOffline ? t("Offline · saved on device", "دون اتصال · محفوظ على الجهاز") : t("Device first · background sync", "حفظ محلي · مزامنة بالخلفية")}</span></div>
+    <div className="gym-page-heading"><div><Link href="/dashboard" className="gym-back"><ArrowLeft size={16} />{t("Command center", "مركز القيادة")}</Link><p className="eyebrow">{t("YOUR TRAINING / YOUR PACE", "تدريبك / بإيقاعك")}</p><h1 className="page-heading">{day?.name}</h1></div></div>
     <div className="gym-layout">
       <section className="gym-training" aria-labelledby="gym-exercise-name">
         <div className="gym-training-header"><p className="eyebrow">{t("EXERCISE", "التمرين")} <bdi className="mono" dir="ltr">{String(index + 1).padStart(2, "0")} / {String(exercises.length).padStart(2, "0")}</bdi></p><span className="gym-session-state">{finished ? t("All sets logged", "سُجلت كل المجموعات") : t("In progress", "جارٍ التدريب")}</span></div>

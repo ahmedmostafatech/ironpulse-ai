@@ -38,11 +38,11 @@ export function LandingHero() {
       </div>
       <div className="hero-photo-panel">
         <img key={current.image} src={`/images/editorial/${current.image}.jpg`} alt={t(current.altEn, current.altAr)} fetchPriority="high" width="2200" height="2800" />
-        <div className="photo-index">{t("IRONPULSE / KINETIC LAB", "آيرون بالس / كينيتيك لاب")}<bdi className="mono" dir="ltr">0{mode + 1} — 03</bdi></div>
+        <div className="photo-index">{t("IRONPULSE", "آيرون بالس")}</div>
         <div className="photo-caption"><span className="photo-caption-label mono">{t("BUILT FOR YOUR REAL LIFE", "تدريب يناسب حياتك")}</span><p>{t("More intention.", "هدف أوضح.")}<br /><strong>{t("Every session.", "كل جلسة.")}</strong></p><span className="photo-arrow"><MoveUpRight size={34} aria-hidden="true" /></span></div>
       </div>
     </section>
     <TrainingSpaces />
-    <footer className="landing-footer"><span className="mono">01 / {t("YOUR NEXT CHAPTER STARTS HERE", "فصلك القادم يبدأ هنا")}</span><Link href="/demo">{t("Explore the interactive preview", "استكشف المعاينة التفاعلية")}<ArrowUpRight size={14} /></Link><span>{t("Train with purpose. Progress with care.", "تدرّب بهدف. وتقدّم بعناية.")}</span></footer>
+    <footer className="landing-footer"><span>{t("YOUR NEXT CHAPTER STARTS HERE", "فصلك القادم يبدأ هنا")}</span><span>{t("Train with purpose. Progress with care.", "تدرّب بهدف. وتقدّم بعناية.")}</span></footer>
   </main>;
 }

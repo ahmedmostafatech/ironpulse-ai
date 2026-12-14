@@ -1,10 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The route reads this shared source at runtime, including in traced deploys.
-  outputFileTracingIncludes: {
-    "/demo": ["./demo/ui-preview.html"],
-  },
   async headers() {
     return [
       {

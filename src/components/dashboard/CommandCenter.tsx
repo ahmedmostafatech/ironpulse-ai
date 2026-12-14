@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Activity, ArrowUpRight, Check, Droplets, Dumbbell, Moon, ShieldCheck, Sun, Utensils, WifiOff } from "lucide-react";
+import { Activity, ArrowUpRight, Check, Droplets, Dumbbell, ShieldCheck, Utensils } from "lucide-react";
 import { useApp } from "@/components/app/AppProvider";
 import { db } from "@/lib/offline/db";
 import { getOfflineOwner, incrementWater, saveNutrition, toggleCreatine } from "@/lib/offline/sync-engine";
@@ -37,15 +37,14 @@ export function CommandCenter() {
 }
 
 function OwnedCommandCenter() {
-  const { userId, ready, profile, t, language, senior, theme, updateProfile } = useApp();
+  const { userId, ready, profile, t, language, senior, updateProfile } = useApp();
   const [day, setDay] = useState(cairoDate);
   const [notice, setNotice] = useState("");
   const [waterPending, setWaterPending] = useState(0);
   const [creatineBusy, setCreatineBusy] = useState(false);
   const [nutritionBusy, setNutritionBusy] = useState(false);
-  const [online, setOnline] = useState(true);
   useEffect(() => {
-    const refresh = () => { setDay(cairoDate()); setOnline(navigator.onLine); };
+    const refresh = () => { setDay(cairoDate()); };
     refresh();
     const interval = window.setInterval(refresh, 30_000);
     window.addEventListener("online", refresh);
@@ -62,15 +61,14 @@ function OwnedCommandCenter() {
   const query = useLiveQuery(async () => {
     if (!ready) return null;
     try {
-      const [plans, tracker, logs, queue] = await Promise.all([
+      const [plans, tracker, logs] = await Promise.all([
         db.active_plan.filter((record) => record.owner_user_id === userId && record.status === "active").sortBy("updated_at"),
         db.daily_trackers.get(`${userId ?? "local"}:${day}`),
         db.workout_logs.filter((record) => record.owner_user_id === userId && !record.is_deleted && cairoDate(new Date(record.performed_at)) === day).toArray(),
-        db.sync_queue.filter((record) => record.owner_user_id === userId).toArray(),
       ]);
-      return { ownerId: userId, day, plan: plans.at(-1), tracker, logs, queue, error: false };
+      return { ownerId: userId, day, plan: plans.at(-1), tracker, logs, error: false };
     } catch {
-      return { ownerId: userId, day, plan: undefined, tracker: undefined, logs: [], queue: [], error: true };
+      return { ownerId: userId, day, plan: undefined, tracker: undefined, logs: [], error: true };
     }
   }, [ready, userId, day]);
   const local = query?.ownerId === userId && query.day === day ? query : undefined;
@@ -97,7 +95,7 @@ function OwnedCommandCenter() {
     try {
       navigator.vibrate?.(40);
       await incrementWater(250, day);
-      setNotice(t("250 ml saved on this device. Sync runs in the background.", "حُفظ ٢٥٠ مل على هذا الجهاز. تتم المزامنة في الخلفية."));
+      setNotice(t("250 ml added for today.", "أُضيف ٢٥٠ مل لليوم."));
     } catch {
       setNotice(t("Water could not be saved. Please try again.", "تعذّر حفظ الماء. حاول مرة أخرى."));
     } finally {
@@ -141,16 +139,16 @@ function OwnedCommandCenter() {
 
   return (
     <main id="main-content" className="app-page command-center">
-      <header className="command-heading">
+      <div className="command-heading">
         <div>
           <p className="eyebrow">{t("YOUR DAILY COMMAND CENTER", "مركز قيادتك اليومي")}</p>
           <h1 className="page-heading">{t("Good to have you back", "سعداء بعودتك")}<span className="heading-period">.</span></h1>
           <p className="muted">{profile?.display_name ? `${profile.display_name} · ` : ""}{t("One session. One habit. Stronger every day.", "جلسة وعادة. قوة تتجدد كل يوم.")}</p>
         </div>
         <div className="command-date"><time dateTime={day}>{formatter.format(new Date(`${day}T12:00:00Z`))}</time><span className="mono">{t("CAIRO TIME", "توقيت القاهرة")}</span></div>
-      </header>
+      </div>
 
-      {local?.error && <p className="dashboard-alert" role="alert">{t("IndexedDB is unavailable. Enable browser storage to load and save your training.", "التخزين المحلي غير متاح. فعّل تخزين المتصفح لتحميل تدريبك وحفظه.")}</p>}
+      {local?.error && <p className="dashboard-alert" role="alert">{t("Your training could not be opened. Allow site storage and try again.", "تعذّر فتح تدريبك. اسمح للموقع بحفظ البيانات وحاول مجددًا.")}</p>}
       {!ready && <p className="muted" role="status">{t("Opening your training space…", "جارٍ فتح مساحتك التدريبية…")}</p>}
       {ready && profile && !profile.onboarding_completed && <div className="dashboard-alert"><span>{t("Your plan starts with you. Complete your health and training profile.", "خطتك تبدأ بك. أكمل ملفك الصحي والتدريبي.")}</span><Link href="/onboarding" className="button button-primary">{t("Build my plan", "أنشئ خطتي")}<ArrowUpRight size={17} /></Link></div>}
 
@@ -199,10 +197,10 @@ function OwnedCommandCenter() {
         <section className="panel dashboard-preferences" aria-labelledby="display-title">
           <p className="eyebrow">{t("MAKE IT YOURS", "اجعلها مساحتك")}</p><h2 id="display-title">{t("Your pace. Your space.", "إيقاعك. مساحتك.")}</h2>
           <p className="muted">{t("Comfortable to read. Easy to use. Saved to your profile.", "قراءة مريحة واستخدام أسهل. محفوظة في ملفك.")}</p>
-          <div className="display-toggles"><button className="button button-secondary" type="button" aria-pressed={senior} onClick={() => void preference({ senior_mode: !senior })} disabled={!ready}><Activity size={18} />{t("Senior Mode", "وضع كبار السن")}<span>{senior ? t("On", "مفعّل") : t("Off", "متوقف")}</span></button><button className="button button-secondary" type="button" aria-pressed={theme === "dark"} onClick={() => void preference({ theme: theme === "dark" ? "light" : "dark" })} disabled={!ready}>{theme === "dark" ? <Moon size={18} /> : <Sun size={18} />}{theme === "dark" ? t("Dark theme", "المظهر الداكن") : t("Light theme", "المظهر الفاتح")}</button></div>
+          <div className="display-toggles"><button className="button button-secondary" type="button" aria-pressed={senior} onClick={() => void preference({ senior_mode: !senior })} disabled={!ready}><Activity size={18} />{t("Senior Mode", "وضع كبار السن")}<span>{senior ? t("On", "مفعّل") : t("Off", "متوقف")}</span></button></div>
         </section>
       </div>
-      <footer className="dashboard-footer"><span>{online ? <ShieldCheck size={15} /> : <WifiOff size={15} />}{online ? t("Saved locally. Ready to sync.", "محفوظ محلياً. جاهز للمزامنة.") : t("You're offline. Your training keeps going.", "أنت دون اتصال. تدريبك مستمر.")}</span><span className="mono">{local?.queue.length ?? 0} {t("QUEUED", "في الانتظار")} · {local?.logs.length ?? 0} {t("SETS TODAY", "مجموعات اليوم")}</span></footer>
+      <footer className="dashboard-footer"><span>{t("One session. One habit. Stronger every day.", "جلسة وعادة. قوة تتجدد كل يوم.")}</span><span>{local?.logs.length ?? 0} {t("SETS TODAY", "مجموعات اليوم")}</span></footer>
       <p className="dashboard-status" role="status" aria-live="polite">{notice}</p>
     </main>
   );

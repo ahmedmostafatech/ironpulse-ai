@@ -9,13 +9,15 @@ The repository includes 886 exercise records and 1,746 verified local start/end 
 ## Review the visual demo
 
 - Open `demo/ui-preview.html` directly in a browser for the standalone prototype.
-- Or run `npm install` and `npm run dev`, then open [http://localhost:3000/demo](http://localhost:3000/demo).
+- The retired `/demo` URL redirects to the production landing page.
 
 The **Kinetic Lab** demo uses Electric Lime (`#CCFF00`), IBM Plex Sans Arabic, Plus Jakarta Sans, and JetBrains Mono. Its responsive bento grid includes a live workout and rest timer, an interactive muscle map, daily water and creatine trackers, and a sample AI Coach drawer. Switch between English and Arabic or enable the larger, high-contrast Senior Mode. Preferences and training interactions persist in that browser. Coaching uses local sample responses; hosted sign-in opens the app's `/login` page.
 
-Phase 1A supplies the production app's dark theme and Arabic RTL defaults. Shared semantic colors, font stacks, radii, and control sizes live in [`src/app/tokens.css`](src/app/tokens.css). Saved light/dark and Senior Mode preferences apply before paint through a CSP-nonced bootstrap and persist on the device; the theme control is available before sign-in and in the account menu. IBM Plex Sans Arabic renders Arabic copy with natural spacing and generous line height, Plus Jakarta Sans renders explicit English text, and JetBrains Mono renders numeric data. Cards, inputs, dialogs, hydration, status messages, and the exercise library share the same theme tokens. The PWA shell and browser theme color follow the new defaults.
+Phase 1A supplies shared semantic colors, font stacks, radii, and control sizes in [`src/app/tokens.css`](src/app/tokens.css). IBM Plex Sans Arabic renders Arabic copy with natural spacing and generous line height, Plus Jakarta Sans renders explicit English text, and JetBrains Mono renders numeric data. Cards, inputs, dialogs, hydration, status messages, and the exercise library share the same theme tokens.
 
-The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load from their CDN when connected; the service worker caches font stylesheets and bytes for offline use, with system fallbacks if unavailable. The standalone `/demo` remains the original bilingual visual prototype.
+Phase 1B uses one 64px [`SiteHeader`](src/components/app/SiteHeader.tsx) across application pages. Public pages show the logo and **ابدأ الآن**; signed-in training pages show the logo and account menu with logout, Senior Mode, and coaching. The app stays dark, including when an older device or account preference requested light mode; a CSP-nonced bootstrap applies Senior Mode before paint. Media preparation runs in the background, with quiet status and retry inside the account menu. Page banners, catalog/media totals, sync diagnostics, and demo navigation are removed. A shared footer links to `/about` for exercise, editorial photo, and anatomy credits. Page body layouts retain their existing structure.
+
+The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load from their CDN when connected; the service worker caches font stylesheets and bytes for offline use, with system fallbacks if unavailable. The original bilingual prototype remains available as `demo/ui-preview.html` for local reference.
 
 ## Local setup
 
@@ -47,7 +49,7 @@ Authentication uses the Supabase Google provider only and exchanges the PKCE aut
 
 The app seeds a bilingual exercise catalog in IndexedDB, stores completed sets and daily habits locally, and queues owner-scoped writes. Set undo uses an immediate local tombstone and a retryable remote deletion. Network activity happens after local transactions commit; actual commit timing is shown in gym mode and depends on device/browser performance.
 
-When connectivity returns, queued writes use the signed-in browser Supabase client under RLS. Profile edits remain dirty in IndexedDB until acknowledged; language, Senior Mode and theme also persist on the device. New sign-ins hydrate the account's active plan, recent logs and tracker values. Data from one owner is never reassigned to another account.
+When connectivity returns, queued writes use the signed-in browser Supabase client under RLS. Profile edits remain dirty in IndexedDB until acknowledged; Senior Mode persists on the device and the production appearance stays Arabic, RTL, and dark. New sign-ins hydrate the account's active plan, recent logs and tracker values. Data from one owner is never reassigned to another account.
 
 The service worker caches public shells, scripts and licensed media. After a connected visit, offline dashboard/workout navigation opens a generic `/offline` shell that reads the cached local session and IndexedDB. Private server responses and API results never enter Cache Storage. A first visit and initial plan generation need a connection. Coach offline retrieval requires a previously saved answer to the same question in the same language.
 

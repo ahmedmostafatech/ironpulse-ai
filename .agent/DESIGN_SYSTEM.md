@@ -6,8 +6,8 @@ Electric Lime accent, bilingual typography, and an accessible Senior Mode.
 ## Visual language
 
 The production app defaults to a graphite, lightly gridded canvas with Electric
-Lime actions. Offer the warm light canvas as a saved preference. Keep the live
-workout, timer, and photo panels dark in both themes. The standalone visual
+Lime actions. Phase 1B keeps production dark regardless of legacy preferences. Keep the live
+workout, timer, and photo panels dark. The standalone visual
 prototype in `demo/ui-preview.html` retains its original warm canvas.
 Build an asymmetric bento grid with clear hierarchy: today's training first,
 the rest timer second, then muscle selection, daily habits, and coach guidance.
@@ -55,13 +55,14 @@ Use `--lime` fills with `--on-accent` text. Use `--accent-ink` for accent text
 that must adapt to a light surface. Photo and gym panels use `--inverse-*`
 tokens, with a white image matte retained for the source exercise photographs.
 Senior Mode overrides the same tokens, raises the root text size to 20 px and
-the shared minimum touch target to 56 px, and supports both themes.
+the shared minimum touch target to 56 px, retaining the dark production palette.
 
 `src/lib/app/display-preferences.ts` validates the device's saved appearance.
 The root layout runs its static bootstrap with the middleware's CSP nonce
-before paint. Invalid or inaccessible storage falls back to Arabic, RTL, dark
-mode. Apply preferences immediately when they change and update the browser's
-theme-color metadata. Keep the manifest's splash colors aligned to dark defaults.
+before paint. Production stays Arabic, RTL, and dark, including when legacy
+storage or a hydrated account requests light mode. Preserve Senior Mode and
+update the browser's theme-color metadata. Light palette tokens remain a
+reference; production has no theme switch. Keep manifest splash colors dark.
 
 Pair lime fills with graphite text; lime text belongs on dark surfaces. Never
 use color alone to communicate completion, selection, or injury information.
@@ -76,8 +77,7 @@ Keep body text at WCAG AA contrast and focus indicators clearly visible.
 - Use actual Google Fonts CSS links and `display=swap`, with system fallbacks.
   The interface must remain usable if the fonts are unavailable offline.
 - Save text files as UTF-8 without BOM, LF line endings, and a final newline,
-  following the root `.editorconfig`. HTML declares `<meta charset="utf-8">`;
-  `/demo` sends `Content-Type: text/html; charset=utf-8`.
+  following the root `.editorconfig`. HTML declares `<meta charset="utf-8">`.
 - Never repair garbled Arabic through character substitutions. Edit the original
   Unicode text and validate its encoding.
 
@@ -110,8 +110,16 @@ state when switching languages. Use `textContent` for user-entered messages.
 
 ## Components and behavior
 
-- **Navigation:** visible selected state, language control, Senior Mode control,
-  and an honest preview indicator. Hosted sign-in links lead to `/login`.
+- **Navigation:** production uses the single shared `SiteHeader` at 64 px with
+  a subtle bottom border. Public pages show the logo and one **ابدأ الآن** CTA
+  linking to `/login`; signed-in training routes show the logo and one account
+  button. Its menu contains logout, Senior Mode, coaching, and quiet offline
+  preparation status without technical totals. No theme/language/demo controls
+  appear in the header. The standalone prototype retains its local controls.
+- **Attribution and diagnostics:** a quiet shared footer links to `/about`
+  for dataset, image, and anatomy credits. Keep download counters, catalog
+  totals, sync queues, commit timings, and implementation diagnostics out of
+  page bodies. Useful exercise/set/health metrics and research citations remain.
 - **Workout:** editable weight and repetition fields, reversible set completion,
   clear logged progress, and a useful next-set action. Label every field.
 - **Rest timer:** prominent mono digits, start/pause/resume/reset, duration
@@ -150,9 +158,8 @@ Tablet reduces the number of columns; mobile uses a natural single-column flow.
 Use `minmax(0, 1fr)`, wrapping controls, and logical CSS dimensions to prevent
 overflow. Do not depend on hover to discover actions.
 
-The standalone prototype source is `demo/ui-preview.html`. The Next.js `/demo`
-route serves the same document with a fresh CSP script nonce and UTF-8 headers.
-Allow the Google Fonts stylesheet and font origins in that route's CSP. Keep
-the preview usable through `file://` without a backend or build step; offline
-font fallback is expected. Use `cn()` from `src/lib/utils.ts` when combining
-conditional Tailwind classes in React components.
+The standalone prototype source is `demo/ui-preview.html`, usable through
+`file://` for local reference without a backend or build step; offline font
+fallback is expected. The retired `/demo` route redirects to `/` and has no
+navigation links. Use `cn()` from `src/lib/utils.ts` when combining conditional
+Tailwind classes in React components.

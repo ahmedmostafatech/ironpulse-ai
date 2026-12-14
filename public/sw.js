@@ -1,9 +1,9 @@
-const SHELL_CACHE = "ironpulse-shell-v7";
+const SHELL_CACHE = "ironpulse-shell-v8";
 const FONT_CACHE = "ironpulse-fonts-v1";
 const FONT_STYLESHEET = "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap";
 const MEDIA_PREFIX = "ironpulse-media-";
-const SHELL = ["/", "/demo", "/exercises", "/offline", "/manifest.json", "/icon.svg"];
-const PUBLIC_PAGES = new Set(["/", "/demo", "/exercises", "/offline"]);
+const SHELL = ["/", "/about", "/exercises", "/offline", "/manifest.json", "/icon.svg"];
+const PUBLIC_PAGES = new Set(["/", "/about", "/exercises", "/offline"]);
 const SHELL_ASSETS = new Set(["/manifest.json", "/icon.svg"]);
 const STATUS_KEY = "/__ironpulse_media_status.json";
 const MANIFEST_PATH = "/exercises/manifest.json";

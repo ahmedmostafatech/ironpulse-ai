@@ -57,7 +57,7 @@ function cleanProfile(value: unknown, fallback: AppProfile, id: string): AppProf
     injuries: isInjuries(data.injuries) ? [...new Set(data.injuries.map((tag) => tag.trim()))] : [...fallback.injuries],
     medical_notes: typeof data.medical_notes === "string" ? data.medical_notes.slice(0, 2_000) : fallback.medical_notes,
     senior_mode: typeof data.senior_mode === "boolean" ? data.senior_mode : fallback.senior_mode,
-    theme: isTheme(data.theme) ? data.theme : fallback.theme,
+    theme: "dark",
     language: "ar",
     onboarding_completed: typeof data.onboarding_completed === "boolean" ? data.onboarding_completed : fallback.onboarding_completed,
   };
