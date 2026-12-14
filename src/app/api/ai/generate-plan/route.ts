@@ -2,7 +2,7 @@ import { authenticatedContext, ApiError, errorResponse, jsonResponse, readJsonBo
 import { embedQuestion, generateJson } from "../_lib/gemini";
 import { citationsFor, retrieveDocuments } from "../_lib/rag";
 import { exerciseCatalog, generatedPlan, generatePlanInput, planResponseSchema } from "../_lib/schemas";
-import { eligibleForProfile, nutritionTargets, startingLoad } from "@/lib/app/plan-generation";
+import { catalogExercise, eligibleForProfile, nutritionTargets, startingLoad } from "@/lib/app/plan-generation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ Youth plans must use only the filtered bodyweight catalog, 1-3 sets, 6-15 repeti
 Senior plans use a controlled comfortable range of motion, 1-3 sets and at least 6 repetitions, with balance support where appropriate.
 For beginners use at least 6 repetitions. For high blood pressure avoid breath-holding and prolonged isometric holds; use 1-3 sets and a comfortable effort.
 Medical notes are restrictions, not clearance; explain when individual professional assessment is needed. Never prescribe a numeric external load or nutrition target: the server calculates those separately.
-Write in the requested language. Include practical pain/stop guidance where relevant.
+Write in the requested language. For Arabic use simple Egyptian Arabic without diacritics, keeping exercise names in English. Include practical pain/stop guidance where relevant.
 Return exactly days_per_week distinct training days, day numbers 1 through days_per_week.
 For each exercise use 1-8 sets, 1-50 reps (reps_min <= reps_max), and 15-300 seconds rest.
 Do not repeat an exercise within a day. Include only document IDs actually used in source_ids (1-8 distinct IDs).
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 
 async function generatePlan(request: Request, signal: AbortSignal, stage: { value: string }) {
     validateRequestOrigin(request);
-    const { supabase, admin, userId } = await authenticatedContext("generate-plan", signal);
+    const { supabase, admin } = await authenticatedContext("generate-plan", signal);
     stage.value = "input_validation";
     const parsed = generatePlanInput.safeParse(await readJsonBody(request));
     if (!parsed.success) throw new ApiError(400, "invalid_input", "Provide valid metrics, goal, injuries, and training preferences.");
@@ -65,21 +65,7 @@ async function generatePlan(request: Request, signal: AbortSignal, stage: { valu
     if (!catalog.success) throw new ApiError(502, "invalid_catalog", "The exercise catalog could not be read.");
     if (!catalog.data.length) throw new ApiError(503, "catalog_empty", "The exercise catalog has not been prepared yet.", undefined, { stage: "catalog_empty" });
     stage.value = "exercise_filter";
-    const injuryText = input.injuries.join(" ").toLocaleLowerCase().replace(/[_-]/g, " ");
-    const exercises = catalog.data.filter((exercise) => {
-      if (!eligibleForProfile(input, exercise)) return false;
-      if (input.metrics.experience === "beginner" && exercise.difficulty !== "beginner") return false;
-      if (input.metrics.experience === "intermediate" && exercise.difficulty === "advanced") return false;
-      if (exercise.contraindications.some((restriction) => {
-        const terms = restriction.toLocaleLowerCase().split(/[\s,;/_-]+/)
-          .filter((term) => term.length > 2 && !["pain", "injury", "limitations", "lower"].includes(term));
-        return terms.some((term) => injuryText.includes(term));
-      })) return false;
-      if (input.equipment.length > 0 && exercise.equipment.some((required) =>
-        !["bodyweight", "none"].includes(required.toLocaleLowerCase())
-        && !input.equipment.some((available) => available.toLocaleLowerCase() === required.toLocaleLowerCase()))) return false;
-      return true;
-    });
+    const exercises = catalog.data.filter((exercise) => eligibleForProfile(input, exercise));
     if (!exercises.length) throw new ApiError(422, "no_suitable_exercises", "No suitable exercises were found for these preferences and restrictions.");
     stage.value = "query_embedding";
     const embedding = await embedQuestion(`Evidence-based exercise planning for ${input.goal}; ${input.family_role}, age ${input.metrics.age}; ${input.metrics.experience}; injuries and restrictions: ${input.injuries.join("; ") || "none reported"}; ${input.medical_notes}.`, signal);
@@ -125,6 +111,7 @@ async function generatePlan(request: Request, signal: AbortSignal, stage: { valu
           ...startingLoad(input, entry),
           name_en: entry.name_en,
           name_ar: entry.name_ar,
+          primary_muscle: catalogExercise(entry)?.primary_muscle ?? entry.target_muscles[0],
           target_muscles: entry.target_muscles,
           contraindications: entry.contraindications,
         };
@@ -137,18 +124,12 @@ async function generatePlan(request: Request, signal: AbortSignal, stage: { valu
       nutrition: nutritionTargets(input),
       profile: { family_role: input.family_role, age: input.metrics.age, injuries: input.injuries, medical_notes: input.medical_notes },
       load_note: input.language === "ar"
-        ? "الأوزان تقديرات أولية. عاير الوزن بالتقنية والتنفس والراحة؛ الصفر مع طلب المعايرة لا يعني استخدام بار ثقيل فارغ."
+        ? "الأوزان دي تقديرية. جرب وزن مريح وأنت بتسخن. لو الوزن صفر ومحتاج تحدده، متبدأش ببار تقيل حتى لو فاضي."
         : "Starting weights are initial estimates. Calibrate with form, breathing and comfort; zero with required calibration does not mean lifting an empty heavy bar.",
     };
-    stage.value = "plan_save";
-    const { data, error } = await supabase.from("workout_plans").insert({
-      user_id: userId,
-      title: plan.title,
-      goal: input.goal,
-      status: "active",
-      plan: enrichedPlan,
-    }).select("id,title,goal,status,plan,created_at").abortSignal(AbortSignal.any([signal, AbortSignal.timeout(15_000)])).single();
-    if (error || !data) throw new ApiError(503, "plan_save_failed", "The plan could not be saved. Please try again.", undefined,
-      { stage: "plan_save", databaseCode: error?.code });
-    return jsonResponse({ plan: data }, 201);
+    // Keep the preview in memory. Its stable ID makes confirmation retries idempotent.
+    return jsonResponse({ plan: {
+      id: crypto.randomUUID(), title: plan.title, goal: input.goal, status: "draft",
+      created_at: new Date().toISOString(), plan: enrichedPlan,
+    } });
 }

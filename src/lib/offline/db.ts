@@ -95,6 +95,16 @@ export interface SavedRagAnswerRecord {
   grounded?: boolean;
 }
 
+export interface CoachMessageRecord {
+  id: string;
+  user_id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations: SavedRagAnswerRecord["citations"];
+  created_at: string;
+  sync_state: SyncState;
+}
+
 export type SyncMutationKind = "workout_log" | "daily_tracker";
 
 export interface SyncQueueRecord {
@@ -127,6 +137,8 @@ class IronPulseDatabase extends Dexie {
   daily_trackers!: Table<DailyTrackerRecord, string>;
   sync_queue!: Table<SyncQueueRecord, number>;
   saved_rag_answers!: Table<SavedRagAnswerRecord, string>;
+  coach_messages!: Table<CoachMessageRecord, [string, string]>;
+  coach_resets!: Table<{ user_id: string; through: string }, string>;
   sync_meta!: Table<SyncLeaseRecord, string>;
   catalog_meta!: Table<CatalogMetaRecord, string>;
   profiles!: Table<ProfileRecord, string>;
@@ -173,6 +185,25 @@ class IronPulseDatabase extends Dexie {
     this.version(4).stores({
       profiles: "id",
       readiness: "id, owner_user_id, tracked_on",
+    });
+    this.version(5).stores({
+      coach_messages: "[user_id+id], user_id, [user_id+created_at], [user_id+sync_state]",
+      coach_resets: "user_id",
+    }).upgrade(async transaction => {
+      // Older answers were device-only. Keep them readable without uploading the archive.
+      const saved = transaction.table<SavedRagAnswerRecord, string>("saved_rag_answers");
+      const legacy: CoachMessageRecord[] = [];
+      for (const answer of await saved.toArray()) {
+        const time = Date.parse(answer.created_at);
+        if (!answer.owner_user_id || !Number.isFinite(time)) continue;
+        const base = { user_id: answer.owner_user_id, sync_state: "local_only" as const };
+        legacy.push(
+          { ...base, id: `${answer.id}:user`, role: "user", content: answer.question, citations: [], created_at: new Date(time - 1).toISOString() },
+          { ...base, id: answer.id, role: "assistant", content: answer.answer, citations: answer.citations, created_at: new Date(time).toISOString() },
+        );
+      }
+      await transaction.table("coach_messages").bulkPut(legacy);
+      await saved.bulkDelete(legacy.filter(message => message.role === "assistant").map(message => message.id));
     });
   }
 }

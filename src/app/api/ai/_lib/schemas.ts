@@ -32,7 +32,11 @@ export const generatePlanInput = z.object({
 
 export const coachInput = z.object({
   question: z.string().trim().min(3).max(2_000),
-  language: z.enum(["en", "ar"]).default("en"),
+  language: z.enum(["en", "ar"]).default("ar"),
+  history: z.array(z.discriminatedUnion("role", [
+    z.object({ role: z.literal("user"), content: z.string().trim().min(1).max(2_000) }).strict(),
+    z.object({ role: z.literal("assistant"), content: z.string().trim().min(1).max(8_000) }).strict(),
+  ])).max(10).default([]),
 }).strict();
 
 export const generatedPlan = z.object({

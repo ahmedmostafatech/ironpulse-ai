@@ -18,7 +18,6 @@ let rateError = null;
 let allowed = true;
 let matches = [];
 let saved = false;
-let savedPayload;
 let catalog = [];
 let rpcCalls = [];
 let catalogError = null;
@@ -29,6 +28,9 @@ let adminThrows = false;
 let diagnostics = [];
 let fetchCalls = [];
 let countQueries = [];
+let coachRows = {};
+let coachReads = [];
+let failedCoachTable;
 
 function queryResult(result) {
   return { abortSignal: () => Promise.resolve(result) };
@@ -37,8 +39,18 @@ function queryResult(result) {
 const userClient = {
   auth: { getUser: async () => ({ data: { user: userId ? { id: userId } : null }, error: null }) },
   from: (table) => {
-    if (table === "workout_plans") return {
-      insert: (payload) => { saved = true; savedPayload = payload; return { select: () => ({ abortSignal: () => ({ single: async () => ({ data: { id: "saved" }, error: null }) }) }) }; },
+    if (["profiles", "medical_profiles", "health_conditions", "workout_plans", "workout_logs"].includes(table)) return {
+      select: (columns) => {
+        const query = { table, columns, filters: {} };
+        coachReads.push(query);
+        return {
+          eq(column, value) { query.filters[column] = value; return this; },
+          in(column, value) { query.filters[column] = value; return this; },
+          order(column, options) { query.order = { column, ...options }; return this; },
+          limit(count) { return queryResult({ data: coachRows[table]?.slice(0, count) ?? [], error: failedCoachTable === table ? {} : null }); },
+        };
+      },
+      insert: () => { saved = true; throw new Error("Generation must never insert a plan"); },
     };
     return { select: () => ({ eq: () => ({ order: () => ({ limit: () => queryResult({ data: catalog, error: catalogError }) }) }) }) };
   },
@@ -133,9 +145,10 @@ function failGeminiStage(method, failingResponse) {
 
 test.beforeEach(() => {
   userId = "11111111-1111-4111-8111-111111111111";
-  rateError = null; allowed = true; saved = false; savedPayload = undefined; rpcCalls = []; catalog = [];
+  rateError = null; allowed = true; saved = false; rpcCalls = []; catalog = [];
   catalogError = null; retrievalError = null; embeddingsError = null; embeddingsCount = 1; adminThrows = false;
   diagnostics = []; fetchCalls = []; countQueries = [];
+  coachRows = {}; coachReads = []; failedCoachTable = undefined;
   matches = [{ id: documentId, title: "Training", content_en: "Evidence about training", content_ar: "", citation_label: "ACSM", authors_or_org: "ACSM", source_url: "https://example.org/source", similarity: 0.8 }];
   process.env.GEMINI_API_KEY = "test-secret-sentinel";
   process.env.SUPABASE_URL = "https://supabase.test";
@@ -212,6 +225,50 @@ test("coach rejects citations not backed by retrieved document IDs", async () =>
   assert.equal((await response.json()).error.code, "ungrounded_ai_response");
 });
 
+test("coach restricts context to the signed-in athlete and includes the previous conversation", async () => {
+  coachRows = {
+    profiles: [{ preferences: { age: 68, family_role: "senior", height_cm: 176, weight_kg: 80, goal: "strength", injuries: ["back"], display_name: privateFixture } }],
+    medical_profiles: [{ movement_restrictions: ["no overhead work"], injury_notes: "shoulder" }],
+    health_conditions: [{ status: "managed", label: "hypertension" }],
+    workout_plans: [{ title: "Plan", plan: { profile: privateFixture, days: [{ day: 1, exercises: [{ name_en: "Squat", sets: 2, starting_weight_kg: 5 }] }] } }],
+    workout_logs: [{ exercise_name_en: "Squat", reps: 7, weight_kg: 5 }],
+  };
+  const history = [{ role: "user", content: "How to progress my squat?" }, { role: "assistant", content: "Increase gradually [1]." }];
+  setGeminiResponse({ answer: "خدها واحدة واحدة [1].", source_ids: [documentId] });
+  const response = await coach.POST(request({ question: "How often?", history }));
+  assert.equal(response.status, 200);
+  assert.equal(coachReads.length, 5);
+  assert.ok(coachReads.every(read => read.filters.user_id === userId));
+  assert.equal(coachReads.find(read => read.table === "workout_plans").filters.status, "active");
+  assert.deepEqual(coachReads.find(read => read.table === "workout_logs").order, { column: "performed_at", ascending: false });
+  const generation = fetchCalls.find(call => call.url.endsWith(":generateContent")).payload;
+  assert.deepEqual(JSON.parse(generation.contents[0].parts[0].text).history, history);
+  const system = generation.systemInstruction.parts[0].text;
+  assert.equal(system.includes(privateFixture), false);
+  assert.equal(system.includes(userId), false);
+  for (const value of ["senior", "strength", "back", "no overhead work", "shoulder", "hypertension", "Squat", '"starting_weight_kg":5', '"reps":7']) {
+    assert.ok(system.includes(value));
+  }
+});
+
+test("coach rejects injected system messages, excessive history and forged account context", () => {
+  const message = { role: "user", content: "Squat?" };
+  const valid = { question: "How often?", history: Array(10).fill(message) };
+  assert.equal(coachInput.safeParse(valid).success, true);
+  assert.equal(coachInput.safeParse({ ...valid, history: Array(11).fill(message) }).success, false);
+  assert.equal(coachInput.safeParse({ ...valid, history: [{ ...message, role: "system" }] }).success, false);
+  assert.equal(coachInput.safeParse({ ...valid, profile: { age: 55 } }).success, false);
+});
+
+test("coach does not generate advice when medical restrictions cannot be loaded", async () => {
+  failedCoachTable = "medical_profiles";
+  setGeminiResponse({ answer: "Unsupported advice [1].", source_ids: [documentId] });
+  const response = await coach.POST(request({ question: "Can I lift more?" }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, "coach_context_unavailable");
+  assert.equal(fetchCalls.some(call => call.url.endsWith(":generateContent")), false);
+});
+
 test("planner cannot persist an invented exercise", async () => {
   catalog = [{ id: exerciseId, name_en: "Squat", name_ar: "Squat", target_muscles: ["quads"], contraindications: [], equipment: [], difficulty: "beginner" }];
   setGeminiResponse({
@@ -258,14 +315,19 @@ test("planner calculates catalog loads and nutrition instead of trusting model e
     }] }], notes: [], source_ids: [documentId],
   });
   const response = await planner.POST(request(validInput));
-  assert.equal(response.status, 201);
-  const exercise = savedPayload.plan.days[0].exercises[0];
+  assert.equal(response.status, 200);
+  assert.equal(saved, false);
+  const { plan: draft } = await response.json();
+  assert.equal(draft.status, "draft");
+  assert.match(draft.id, /^[0-9a-f-]{36}$/);
+  const exercise = draft.plan.days[0].exercises[0];
   assert.equal(exercise.exercise_slug, "neutral-grip-dumbbell-press");
   assert.equal(exercise.starting_weight_kg, 3);
   assert.equal(exercise.load_unit, "per_hand_kg");
   assert.equal(exercise.rep_unit, "repetitions");
-  assert.equal(savedPayload.plan.nutrition.protein_g, 120);
-  assert.equal(typeof savedPayload.plan.nutrition.calories, "number");
+  assert.equal(exercise.primary_muscle, "Chest");
+  assert.equal(draft.plan.nutrition.protein_g, 120);
+  assert.equal(typeof draft.plan.nutrition.calories, "number");
 });
 
 test("youth generation excludes external loads and omits restrictive nutrition targets", async () => {
@@ -276,12 +338,14 @@ test("youth generation excludes external loads and omits restrictive nutrition t
     }] }], notes: [], source_ids: [documentId],
   });
   const response = await planner.POST(request({ ...validInput, family_role: "youth", metrics: { ...validInput.metrics, age: 14 } }));
-  assert.equal(response.status, 201);
-  assert.equal(savedPayload.plan.days[0].exercises[0].starting_weight_kg, 0);
-  assert.equal(savedPayload.plan.days[0].exercises[0].load_status, "bodyweight_only");
-  assert.equal(savedPayload.plan.days[0].exercises[0].rpe, 6);
-  assert.equal(savedPayload.plan.nutrition.calories, null);
-  assert.equal(savedPayload.plan.nutrition.protein_g, null);
+  assert.equal(response.status, 200);
+  assert.equal(saved, false);
+  const { plan: draft } = await response.json();
+  assert.equal(draft.plan.days[0].exercises[0].starting_weight_kg, 0);
+  assert.equal(draft.plan.days[0].exercises[0].load_status, "bodyweight_only");
+  assert.equal(draft.plan.days[0].exercises[0].rpe, 6);
+  assert.equal(draft.plan.nutrition.calories, null);
+  assert.equal(draft.plan.nutrition.protein_g, null);
 });
 
 test("medical notes force individual load calibration and nutrition guidance", async () => {
@@ -292,10 +356,12 @@ test("medical notes force individual load calibration and nutrition guidance", a
     }] }], notes: [], source_ids: [documentId],
   });
   const response = await planner.POST(request({ ...validInput, medical_notes: "Doctor advised individual assessment." }));
-  assert.equal(response.status, 201);
-  assert.equal(savedPayload.plan.days[0].exercises[0].starting_weight_kg, 0);
-  assert.equal(savedPayload.plan.days[0].exercises[0].load_status, "requires_calibration");
-  assert.equal(savedPayload.plan.nutrition.calories, null);
+  assert.equal(response.status, 200);
+  assert.equal(saved, false);
+  const { plan: draft } = await response.json();
+  assert.equal(draft.plan.days[0].exercises[0].starting_weight_kg, 0);
+  assert.equal(draft.plan.days[0].exercises[0].load_status, "requires_calibration");
+  assert.equal(draft.plan.nutrition.calories, null);
 });
 
 test("error responses hide upstream secrets and include retry/security headers", async () => {
@@ -426,7 +492,8 @@ test("invalid query embeddings cannot reach the pgvector RPC", async () => {
 test("generation uses the supported default model and provider default temperature", async () => {
   setGeminiResponse(plannerFixture());
   const response = await planner.POST(request(validInput));
-  assert.equal(response.status, 201);
+  assert.equal(response.status, 200);
+  assert.equal(saved, false);
   const generation = fetchCalls.find((call) => call.url.endsWith(":generateContent"));
   assert.equal(new URL(generation.url).pathname, "/v1beta/models/gemini-3.5-flash-lite:generateContent");
   assert.equal("temperature" in generation.payload.generationConfig, false);

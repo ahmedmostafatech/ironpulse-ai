@@ -11,6 +11,8 @@ const Dexie = require("dexie").default;
 const catalog = require("../../data/exercises-full.json");
 const { db, seedExerciseLibrary } = require("./db.ts");
 const { searchExercises, exerciseFilterOptions } = require("./exercise-search.ts");
+const { muscleNames, equipmentNames } = require("./exercise-labels.ts");
+const { egyptianTechnique } = require("../../components/exercise-technique.ts");
 
 async function run() {
   db.close();
@@ -54,6 +56,15 @@ async function run() {
   const options = await exerciseFilterOptions();
   assert.equal(options.count, catalog.length);
   assert.ok(options.muscles.includes(sample.primary_muscle));
+  assert.ok(options.muscles.every((name) => muscleNames[name]), "every muscle has an Egyptian label");
+  assert.ok(options.equipment.every((name) => equipmentNames[name]), "every equipment filter has an Egyptian label");
+  const curls = await searchExercises({ query: "الباي دمبل" });
+  assert.ok(curls.some((row) => row.primary_muscle === "Biceps" && row.equipment.includes("dumbbell")));
+  for (const row of rows) {
+    const cues = egyptianTechnique(row);
+    assert.ok(cues, row.slug);
+    assert.doesNotMatch(cues, /[\u064b-\u065f\u0670]/u, row.slug);
+  }
   assert.ok(rows.every((row) => row.image_urls.every((url) => /^\/exercises\//.test(url))));
   console.log(`PASS: ${catalog.length} indexed exercises, v1 upgrade, reference preservation, remote metadata, local images, idempotent seeding, compound filters`);
 }

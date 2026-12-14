@@ -350,6 +350,14 @@ async function acknowledge(item: SyncQueueRecord, remote: ServerTracker | null):
 
 async function flushOwnedQueue(): Promise<SyncSummary> {
   if (!online()) return summary("offline");
+  // Empty queues and guest-only changes need no remote Auth lookup. Still verify
+  // the session with getUser before sending any account's pending mutations.
+  const queue = offlineOwnerId
+    ? db.sync_queue.where("owner_user_id").equals(offlineOwnerId)
+    : db.sync_queue.filter((item) => item.owner_user_id !== null);
+  const head = await queue.first();
+  if (!head) return { synced: 0, failed: 0, pending: 0 };
+  if ((head.next_retry_at ?? 0) > Date.now()) return summary();
   let client: ReturnType<typeof createClient>;
   try { client = createClient(); } catch { return summary("configuration_required"); }
   const generation = authGeneration;
@@ -417,7 +425,7 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
         break;
       }
     }
-    return { synced, failed, pending: await db.sync_queue.count() };
+    return { synced, failed, pending: await db.sync_queue.where("owner_user_id").equals(userId).count() };
   } finally {
     window.clearInterval(heartbeat);
     await db.transaction("rw", db.sync_meta, async () => {

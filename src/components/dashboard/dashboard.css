@@ -12,3 +12,7 @@
 [data-senior="true"] .today-card { grid-template-columns: minmax(0, 1fr); }
 [data-senior="true"] .today-photo { display: none; }
 [data-senior="true"] .today-content .button { min-width: 0; width: 100%; white-space: normal; }
+.today-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.today-actions .button { min-width: 0; white-space: normal; }
+.dashboard-plan { max-width: 900px; }
+.dashboard-plan > .panel { padding: clamp(14px, 3vw, 32px); }

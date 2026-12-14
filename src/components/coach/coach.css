@@ -9,3 +9,30 @@
 [lang="ar"] .coach-answer-date,
 [lang="ar"] .coach-drawer-header .eyebrow,
 [lang="ar"] .coach-footnote { font-size: .75rem; }
+.coach-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: .8rem;
+  cursor: pointer;
+}
+.coach-reset:enabled:hover { border-color: var(--lime); }
+.coach-reset:disabled { opacity: .6; cursor: default; }
+.coach-connection { padding-block: 8px; font-size: .78rem; }
+.coach-answer-kind, .coach-citation, .coach-prompts > button { font-size: .78rem; }
+.coach-citation bdi { line-height: 1.7; min-width: 0; }
+.coach-citation summary > .mono { color: var(--lime); font-size: .78rem; }
+.coach-drawer-layout { overflow: auto; }
+.coach-history { min-height: 140px; }
+@media (max-height: 700px) {
+  .coach-description { display: none; }
+  .coach-composer { padding-block: 8px; }
+  .coach-prompts { flex-wrap: nowrap; overflow-x: auto; }
+  .coach-prompts > button { flex-shrink: 0; }
+}

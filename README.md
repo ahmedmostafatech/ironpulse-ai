@@ -2,7 +2,7 @@
 
 IronPulse AI is an offline-first Next.js training application. The Kinetic Lab interface connects Google OAuth, personalized plan generation, owner-scoped Supabase data, and Dexie with background synchronization.
 
-The production routes are `/` (Train / Recover / Fuel landing and Google sign-in), `/onboarding` (four-step family and health wizard), `/dashboard` (readiness, workouts and daily habits), `/workout/[id]` (set logging, screened swaps and rest timer), and `/exercises` (searchable bilingual exercise library). The coach drawer calls `/api/ai/coach` and saves cited answers for offline reuse. Readiness is a local self check-in, not a medical measurement.
+The production routes are `/` (Train / Recover / Fuel landing and Google sign-in), `/onboarding` (four-step family and health wizard), `/dashboard` (readiness, workouts and daily habits), `/workout/[id]` (set logging, screened swaps and rest timer), and `/exercises` (searchable bilingual exercise library). The coach drawer calls `/api/ai/coach` and syncs cited conversations to the signed-in user's account and device. Readiness is a local self check-in, not a medical measurement.
 
 The repository includes 886 exercise records and 1,746 verified local start/end photographs. Missing source photos are explicitly marked. See `public/exercises/ATTRIBUTION.md` and `public/images/editorial/LICENSE.md` for provenance. Run `npm run media:verify` to verify local files or `npm run media:fetch` to restore them. The [media pipeline guide](scripts/media/README.md) covers reproducible downloads, anatomy assets, Supabase seeding and preparing the complete photo library for offline use.
 
@@ -17,7 +17,7 @@ Phase 1A supplies shared semantic colors, font stacks, radii, and control sizes 
 
 Phase 1B uses one 64px [`SiteHeader`](src/components/app/SiteHeader.tsx) across application pages. Public pages show the logo and **ابدأ الآن**; signed-in training pages show the logo and account menu with logout, Senior Mode, and coaching. The app stays dark, including when an older device or account preference requested light mode; a CSP-nonced bootstrap applies Senior Mode before paint. Media preparation runs in the background, with quiet status and retry inside the account menu. Page banners, catalog/media totals, sync diagnostics, and demo navigation are removed. A shared footer links to `/about` for exercise, editorial photo, and anatomy credits. Page body layouts retain their existing structure.
 
-The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load from their CDN when connected; the service worker caches font stylesheets and bytes for offline use, with system fallbacks if unavailable. The original bilingual prototype remains available as `demo/ui-preview.html` for local reference.
+The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load directly from their CDN when connected. System fonts provide offline fallbacks. The original bilingual prototype remains available as `demo/ui-preview.html` for local reference.
 
 ## Local setup
 
@@ -31,7 +31,7 @@ npm run dev
 
 The two `NEXT_PUBLIC_SUPABASE_*` values are the Supabase project URL and anon/publishable key. `SUPABASE_URL` is the same project URL for server and ingestion use. The service role and Gemini key are server-only values. Never add `NEXT_PUBLIC_` to a secret. Dependencies are installed at the repository root; there are no nested application manifests.
 
-Apply migrations `0001` through `0006` from `supabase/migrations/`. Migration `0003` adds profile preferences, `0004` adds media metadata, `0005` installs the idempotent offline mutation RPC, and `0006` adds repetition units on older deployed schemas. Validate the bundled corpus and catalog with `npx tsx scripts/rag/ingest.ts --dry-run`, then follow `scripts/rag/README.md` to ingest exercises and the 30 research papers using your server credentials. AI generation requires a populated exercise catalog, matching pgvector embeddings, and `GEMINI_API_KEY`; failures are displayed with a retry action. No sample AI responses are substituted.
+Apply migrations `0001` through `0007` from `supabase/migrations/`. Migration `0003` adds profile preferences, `0004` adds media metadata, `0005` installs the idempotent offline mutation RPC, `0006` adds repetition units on older deployed schemas, and `0007` adds owner-only coach history. Validate the bundled corpus and catalog with `npx tsx scripts/rag/ingest.ts --dry-run`, then follow `scripts/rag/README.md` to ingest exercises and the 30 research papers using your server credentials. AI generation requires a populated exercise catalog, matching pgvector embeddings, and `GEMINI_API_KEY`; failures are displayed with a retry action. No sample AI responses are substituted.
 
 ## Enable Google sign-in
 
@@ -51,7 +51,7 @@ The app seeds a bilingual exercise catalog in IndexedDB, stores completed sets a
 
 When connectivity returns, queued writes use the signed-in browser Supabase client under RLS. Profile edits remain dirty in IndexedDB until acknowledged; Senior Mode persists on the device and the production appearance stays Arabic, RTL, and dark. New sign-ins hydrate the account's active plan, recent logs and tracker values. Data from one owner is never reassigned to another account.
 
-The service worker caches public shells, scripts and licensed media. After a connected visit, offline dashboard/workout navigation opens a generic `/offline` shell that reads the cached local session and IndexedDB. Private server responses and API results never enter Cache Storage. A first visit and initial plan generation need a connection. Coach offline retrieval requires a previously saved answer to the same question in the same language.
+The service worker caches public shells, static assets, exercise JPEGs and editorial images. Opening `/exercises` starts the complete offline photo download. Supabase, other external requests and API calls bypass the worker. After a connected visit, offline dashboard/workout navigation opens a generic `/offline` shell that reads the cached local session and IndexedDB. Private server responses and API results never enter Cache Storage. Plan generation returns a temporary draft. Approving the edited plan and saving changes from the dashboard require a connection. The coach uses profile information, health restrictions, the active plan, recent sets and up to 10 previous messages. You can read and clear existing conversations offline. Sending a question needs a connection.
 
 Senior profiles enable larger high-contrast controls. Youth plans use screened beginner bodyweight exercises, limited frequency and supervised technique guidance. Starting kilograms are catalog estimates or explicit calibration placeholders; youth and medical profiles receive individual nutrition guidance rather than restrictive automated targets.
 
@@ -60,10 +60,12 @@ Senior profiles enable larger high-contrast controls. Youth plans use screened b
 ```powershell
 npm run build
 npx tsc --noEmit
-node --test src/lib/app/display-preferences.test.cjs
+node --test src/lib/app/display-preferences.test.cjs src/lib/app/plan-editor.test.cjs
+node src/lib/offline/exercise-media.test.cjs
 npm run media:verify
 node --test src/app/api/ai/_lib/api-security.test.cjs
 npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/sync-engine.test.cjs
+npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/coach-history.test.cjs
 ```
 
 `.env*` is ignored by Git, with `.env.example` explicitly kept as the safe template.

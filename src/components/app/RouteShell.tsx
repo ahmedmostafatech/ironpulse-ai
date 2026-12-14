@@ -1,13 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
-import dynamic from "next/dynamic";
+import { lazy, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { SiteHeader } from "./SiteHeader";
 import { PublicFooter } from "./PublicFooter";
 
-const AppProvider = dynamic(() => import("./AppProvider").then((module) => module.AppProvider));
-const PwaRegister = dynamic(() => import("@/components/pwa-register").then((module) => module.PwaRegister));
+// Keep the account code off public pages. React.lazy avoids Next's extra
+// script preloads without the per-request CSP nonce.
+const AppProvider = lazy(() => import("./AppProvider").then(({ AppProvider }) => ({ default: AppProvider })));
 
 export function RouteShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -19,5 +19,5 @@ export function RouteShell({ children }: { children: ReactNode }) {
       <PublicFooter />
     </div>;
   }
-  return <AppProvider>{children}<PwaRegister /></AppProvider>;
+  return <AppProvider>{children}</AppProvider>;
 }

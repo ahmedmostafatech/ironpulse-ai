@@ -1,4 +1,5 @@
 import { db, seedExerciseLibrary, type ExerciseDifficulty, type ExerciseRecord } from "./db";
+import { equipmentNames, muscleNames } from "./exercise-labels";
 
 export interface ExerciseFilters {
   query?: string;
@@ -32,6 +33,7 @@ export async function searchExercises(filters: ExerciseFilters = {}): Promise<Ex
     const haystack = searchable([
       exercise.name_en, exercise.name_ar, exercise.primary_muscle,
       exercise.primary_muscle_ar, ...exercise.equipment, ...(exercise.equipment_ar ?? []),
+      muscleNames[exercise.primary_muscle ?? ""], ...exercise.equipment.map((name) => equipmentNames[name]),
     ].join(" "));
     return words.every((word) => haystack.includes(word));
   }).sortBy("name_en");

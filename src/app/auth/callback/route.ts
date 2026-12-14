@@ -73,24 +73,23 @@ export async function GET(request: NextRequest) {
     if (!user) throw new Error("No authenticated user after OAuth code exchange.");
 
     failure = "profile_setup";
-    stage = "profile_setup";
-    // Concurrent first callbacks are safe, and later sign-ins never reset
-    // the athlete's profile preferences or manually edited display name.
-    const { error: profileError } = await supabase.from("profiles").upsert({
-      user_id: user.id,
-      display_name: metadataText(user.user_metadata?.full_name, 200)
-        ?? metadataText(user.user_metadata?.name, 200)
-        ?? "Athlete",
-      avatar_url: avatarUrl(user.user_metadata?.avatar_url ?? user.user_metadata?.picture),
-    }, { onConflict: "user_id", ignoreDuplicates: true });
-    if (profileError) throw profileError;
-
     stage = "profile_lookup";
     const { data: profile, error: profileReadError } = await supabase.from("profiles").select("preferences")
       .eq("user_id", user.id).maybeSingle();
     if (profileReadError) throw profileReadError;
-    if (!profile) throw new Error("The authenticated user's profile could not be loaded.");
-    const completed = profile.preferences?.onboarding_completed === true;
+    if (!profile) {
+      stage = "profile_setup";
+      // Only first sign-in needs a write. Concurrent callbacks must not reset a profile.
+      const { error } = await supabase.from("profiles").upsert({
+        user_id: user.id,
+        display_name: metadataText(user.user_metadata?.full_name, 200)
+          ?? metadataText(user.user_metadata?.name, 200)
+          ?? "Athlete",
+        avatar_url: avatarUrl(user.user_metadata?.avatar_url ?? user.user_metadata?.picture),
+      }, { onConflict: "user_id", ignoreDuplicates: true });
+      if (error) throw error;
+    }
+    const completed = profile?.preferences?.onboarding_completed === true;
     return redirect(new URL(completed ? nextPath : "/onboarding", origin));
   } catch (error) {
     // Log diagnostic fields only, never the callback URL, code, tokens or user data.

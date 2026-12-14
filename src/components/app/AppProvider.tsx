@@ -8,11 +8,13 @@ import { setOfflineOwner } from "@/lib/offline/sync";
 import { defaultProfile, type AppProfile, type Language } from "@/lib/app/types";
 import { applyDisplayPreferences, displayDefaults, publicPreferences, type DisplayPreferences } from "@/lib/app/display-preferences";
 import { AppShell } from "./AppShell";
+import { PwaRegister } from "@/components/pwa-register";
 
 type ProfileSyncState = "idle" | "pending" | "syncing" | "offline" | "error";
 interface AppContextValue {
   userId: string | null;
   ready: boolean;
+  profileReady: boolean;
   profile: AppProfile | null;
   language: Language;
   senior: boolean;
@@ -87,6 +89,7 @@ function assertPatch(patch: Partial<AppProfile>, id: string | null) {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [profileReady, setProfileReady] = useState(false);
   const [profile, setProfile] = useState<AppProfile | null>(null);
   const [display, setDisplay] = useState<DisplayPreferences>(displayDefaults);
   const [profileSyncState, setProfileSyncState] = useState<ProfileSyncState>("idle");
@@ -167,22 +170,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     publishDisplay(publicPreferences());
     let disposed = false;
     let identity: string | null | undefined;
-    let authEventVersion = 0;
-    async function hydrate(user: User | null) {
-      const id = user?.id ?? null;
-      if (identity === id) { void syncProfile(); return; }
-      identity = id;
-      const version = ++generation.current;
+    async function hydrate(user: User, version: number) {
+      const id = user.id;
       const initialEdit = editVersion.current;
       const active = () => !disposed && version === generation.current && owner.current === id;
-      owner.current = id;
-      setOfflineOwner(id);
-      setUserId(id);
-      setReady(false);
-      setProfile(null);
-      setProfileSyncState("idle");
-      currentProfile.current = null;
-      if (!id || !user) { publishDisplay(publicPreferences()); if (active()) setReady(true); return; }
+      if (!active()) return;
       const name: unknown = user.user_metadata?.full_name ?? user.user_metadata?.name;
       const fallback: AppProfile = { ...defaultProfile, ...currentDisplay.current, user_id: id,
         display_name: typeof name === "string" && name.trim() ? name.trim().slice(0, 200) : "Athlete" };
@@ -207,7 +199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!active()) return;
       if (editVersion.current === initialEdit) publishProfile(base);
       setReady(true);
-      if (!navigator.onLine) return;
+      if (!navigator.onLine) { setProfileReady(true); return; }
       try {
         const client = createClient();
         const [remote, plans, trackers, logs] = await Promise.all([
@@ -268,36 +260,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         });
       } catch { /* Cached state remains available during a network failure. */ }
-      finally { if (active()) void syncProfile(); }
+      finally {
+        if (active()) {
+          setProfileReady(true);
+          void syncProfile();
+        }
+      }
     }
     let unsubscribe: (() => void) | undefined;
     try {
       const client = createClient();
+      // INITIAL_SESSION also covers signed-out users. Avoid a competing getSession
+      // on mount and ignore same-user notifications from tab focus/token refresh.
       const { data } = client.auth.onAuthStateChange((_event, session) => {
-        const eventVersion = ++authEventVersion;
         const nextOwner = session?.user.id ?? null;
-        if (owner.current !== nextOwner) {
-          // Invalidate pending local work immediately; only Supabase requests need deferral.
-          generation.current++;
-          identity = undefined;
-          owner.current = nextOwner;
-          currentProfile.current = null;
-          setOfflineOwner(nextOwner);
-          setUserId(nextOwner);
-          setProfile(null);
-          setReady(false);
-        }
-        // Run outside Supabase's session lock, dropping superseded auth events.
-        window.setTimeout(() => {
-          if (!disposed && eventVersion === authEventVersion) void hydrate(session?.user ?? null);
-        }, 0);
+        if (disposed || identity === nextOwner) return;
+        identity = nextOwner;
+        const version = ++generation.current;
+        owner.current = nextOwner;
+        currentProfile.current = null;
+        setOfflineOwner(nextOwner);
+        setUserId(nextOwner);
+        setProfile(null);
+        setProfileSyncState("idle");
+        setReady(!session);
+        setProfileReady(!session);
+        if (!session) { publishDisplay(publicPreferences()); return; }
+        // Run outside the Supabase session lock.
+        window.setTimeout(() => void hydrate(session.user, version), 0);
       });
       unsubscribe = () => data.subscription.unsubscribe();
-      const sessionVersion = authEventVersion;
-      void client.auth.getSession().then(({ data }) => {
-        if (!disposed && sessionVersion === authEventVersion) void hydrate(data.session?.user ?? null);
-      }).catch(() => { if (!disposed) setReady(true); });
-    } catch { setReady(true); }
+    } catch { setReady(true); setProfileReady(true); }
     const reconnect = () => { void syncProfile(); };
     const offline = () => { if (owner.current) setProfileSyncState("offline"); };
     window.addEventListener("online", reconnect);
@@ -324,18 +317,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const active = () => mounted.current && owner.current === id && generation.current === version;
     try {
-      const value = await db.transaction("rw", db.profiles, async () => {
+      const { value, dirty } = await db.transaction("rw", db.profiles, async () => {
         if (!active()) throw new Error("The signed-in account changed. Try again.");
         const stored = await db.profiles.get(id);
         const fallback = currentProfile.current?.user_id === id ? currentProfile.current
           : { ...defaultProfile, ...currentDisplay.current, user_id: id };
         const previous = stored?.profile?.user_id === id ? cleanProfile(stored.profile, fallback, id) : fallback;
         const next = cleanProfile({ ...previous, ...patch }, previous, id);
+        if (stored?.profile?.user_id === id && JSON.stringify(previous) === JSON.stringify(next)) {
+          return { value: previous, dirty: stored.dirty };
+        }
         await db.profiles.put({ id, profile: next, dirty: true });
-        return next;
+        return { value: next, dirty: true };
       });
       if (!active()) throw new Error("The signed-in account changed. Try again.");
       if (edit === editVersion.current) publishProfile(value);
+      if (!dirty) return;
       setProfileSyncState(navigator.onLine ? "pending" : "offline");
       void syncProfile();
     } catch (error) {
@@ -350,9 +347,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [publishDisplay, publishProfile, syncProfile]);
 
-  return <AppContext.Provider value={{ userId, ready, profile, language: display.language,
+  const t = useCallback((en: string, ar: string) => display.language === "ar" ? ar : en, [display.language]);
+  return <AppContext.Provider value={{ userId, ready, profileReady, profile, language: display.language,
     senior: display.senior_mode, theme: display.theme, profileSyncState,
-    t: (en, ar) => display.language === "ar" ? ar : en, updateProfile }}>
+    t, updateProfile }}>
     <AppShell>{children}</AppShell>
+    <PwaRegister />
   </AppContext.Provider>;
 }

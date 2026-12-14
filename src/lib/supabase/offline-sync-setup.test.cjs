@@ -41,6 +41,7 @@ async function verifyProductionMigrations() {
     const migrations = [
       "0001_init_security_and_schema.sql", "0002_rag_and_exercises.sql",
       "0003_app_preferences.sql", "0004_exercise_media_catalog.sql", "0005_offline_sync.sql",
+      "0006_exercise_rep_units.sql", "0007_coach_chat_history.sql",
     ];
     assert.equal(readSql(path.join(migrationsDirectory, "0005_offline_sync.sql")), setup,
       "the standard migration must preserve the independently applied offline setup SQL");
@@ -56,6 +57,11 @@ async function verifyProductionMigrations() {
     assert.equal((await pg.query("select preferences->>'theme' as theme from public.profiles")).rows[0].theme, "dark");
     await assert.rejects(pg.query("update public.profiles set preferences='[]'::jsonb where user_id=$1::uuid", [ownerA]), /profiles_preferences_object/);
     await assert.rejects(pg.query("insert into public.profiles(user_id) values($1::uuid)", [ownerB]), /row-level security/);
+    const addMessage = (owner) => pg.query(
+      "insert into public.coach_messages (user_id,role,content) values ($1::uuid,'user','My question') returning id", [owner]);
+    const message = (await addMessage(ownerA)).rows[0];
+    await assert.rejects(addMessage(ownerB), /row-level security/);
+    await assert.rejects(pg.query("update public.coach_messages set content='changed'"), /permission denied/);
 
     const apply = (owner, mutation) => pg.query(
       "select public.apply_daily_tracker_mutation($1::uuid,$2::uuid,$3::date,250) as tracker",
@@ -67,11 +73,19 @@ async function verifyProductionMigrations() {
     await assert.rejects(pg.query("select * from public.offline_mutation_receipts"), /permission denied/);
     await assert.rejects(pg.query("select * from public.consume_ai_rate_limit($1::uuid,'coach',2,3600)", [ownerA]), /permission denied/);
     await pg.query("select set_config('request.jwt.claim.sub', $1, false)", [ownerB]);
+    assert.equal((await pg.query("select * from public.coach_messages")).rows.length, 0);
+    assert.equal((await pg.query("delete from public.coach_messages returning id")).rows.length, 0);
+    await addMessage(ownerB);
+    assert.equal((await pg.query("delete from public.coach_messages returning id")).rows.length, 1);
+    await pg.query("select set_config('request.jwt.claim.sub', $1, false)", [ownerA]);
+    assert.deepEqual((await pg.query("select id from public.coach_messages")).rows, [message]);
+    await pg.query("select set_config('request.jwt.claim.sub', $1, false)", [ownerB]);
     assert.equal((await pg.query("select * from public.profiles")).rows.length, 0, "RLS hides another owner's profile/preferences");
     assert.equal((await pg.query("update public.profiles set preferences='{}'::jsonb where user_id=$1::uuid returning user_id", [ownerA])).rows.length, 0,
       "RLS blocks changes to another owner's preferences");
     assert.equal((await pg.query("select * from public.daily_trackers")).rows.length, 0);
     await pg.exec("reset role; set role anon");
+    await assert.rejects(pg.query("select * from public.coach_messages"), /permission denied/);
     await assert.rejects(apply(ownerB, mutationB), /permission denied/);
     await pg.exec("reset role");
 
@@ -92,7 +106,7 @@ async function verifyProductionMigrations() {
     const rate = await pg.query("select * from public.consume_ai_rate_limit($1::uuid,'coach',2,3600)", [ownerA]);
     assert.equal(rate.rows[0].allowed, true);
     await pg.exec("reset role");
-    console.log("PASS: migrations 0001–0005 install together, preferences defaults/object constraint/owner RLS, media catalog, offline RPC idempotency and permissions, pgvector RAG preservation");
+    console.log("PASS: migrations 0001–0007 install together, owner-only profile and chat access, media catalog, offline RPC idempotency and permissions, pgvector RAG preservation");
   } finally { await pg.close(); }
 }
 

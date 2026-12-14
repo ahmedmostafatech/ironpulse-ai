@@ -1,26 +1,22 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { seedExerciseLibrary } from "@/lib/offline/db";
 import { registerOnlineSync } from "@/lib/offline/sync";
 
 export function PwaRegister() {
+  const pathname = usePathname();
   useEffect(() => {
     const unregisterSync = registerOnlineSync();
-    let registration: ServiceWorkerRegistration | undefined;
     let disposed = false;
-    const warmMedia = () => {
-      if (disposed) return;
-      (navigator.serviceWorker.controller ?? registration?.active)?.postMessage({ type: "CACHE_EXERCISE_MEDIA" });
-    };
     void seedExerciseLibrary().catch((error: unknown) => {
       console.error("IronPulse exercise library could not be seeded", error);
     });
 
     if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js").then(async (workerRegistration) => {
-        registration = workerRegistration;
-        await navigator.serviceWorker.ready;
+      void navigator.serviceWorker.register("/sw.js").then(async () => {
+        const registration = await navigator.serviceWorker.ready;
         if (disposed) return;
         const cacheableAssets = performance.getEntriesByType("resource")
           .map((entry) => new URL(entry.name, window.location.origin))
@@ -30,21 +26,32 @@ export function PwaRegister() {
           type: "CACHE_URLS",
           urls: cacheableAssets,
         });
-        warmMedia();
       }).catch((error: unknown) => {
         console.error("IronPulse offline worker registration failed", error);
       });
-      navigator.serviceWorker.addEventListener("controllerchange", warmMedia);
-      window.addEventListener("online", warmMedia);
     }
 
     return () => {
       disposed = true;
       unregisterSync();
-      if ("serviceWorker" in navigator) navigator.serviceWorker.removeEventListener("controllerchange", warmMedia);
-      window.removeEventListener("online", warmMedia);
     };
   }, []);
+
+  // Only opening the library should start the full offline photo download.
+  useEffect(() => {
+    if (pathname !== "/exercises" || !("serviceWorker" in navigator)) return;
+    let disposed = false;
+    const prepareLibrary = async () => {
+      const registration = await navigator.serviceWorker.ready;
+      if (!disposed && navigator.onLine) registration.active?.postMessage({ type: "CACHE_EXERCISE_MEDIA" });
+    };
+    void prepareLibrary();
+    window.addEventListener("online", prepareLibrary);
+    return () => {
+      disposed = true;
+      window.removeEventListener("online", prepareLibrary);
+    };
+  }, [pathname]);
 
   return null;
 }

@@ -18,6 +18,7 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-key";
 const ownerA = "10000000-0000-4000-8000-000000000001";
 const ownerB = "10000000-0000-4000-8000-000000000002";
 let signedInUser = ownerA;
+let authReads = 0;
 const serverRows = new Map();
 const receipts = new Set();
 const workouts = new Map();
@@ -25,7 +26,10 @@ const calls = [];
 let loseNextResponse = false;
 let duringNextRpc;
 const client = {
-  auth: { getUser: async () => ({ data: { user: { id: signedInUser } }, error: null }) },
+  auth: { getUser: async () => {
+    authReads++;
+    return { data: { user: { id: signedInUser } }, error: null };
+  } },
   rpc(_name, payload) {
     return { abortSignal: async () => {
       assert.equal(payload.p_user_id, signedInUser, "a write must keep its captured account");
@@ -81,10 +85,13 @@ async function reset() {
 async function run() {
   await reset();
   const day = "2026-12-12";
+  await engine.syncPendingMutations();
+  assert.equal(authReads, 0, "an empty queue never calls Auth on dashboard load");
   const pendingSet = await engine.logWorkoutSet({ exercise_name_en: "Squat", set_number: 1, weight_kg: 20, reps: 8 });
   await engine.undoWorkoutSet(pendingSet.id);
   assert.equal((await db.workout_logs.get(pendingSet.id)).is_deleted, true, "undo immediately hides the local set");
   await engine.syncPendingMutations();
+  assert.equal(authReads, 1, "a nonempty queue still verifies the current user");
   assert.equal(workouts.has(pendingSet.id), false, "undo while offline sends insert then deletion in order");
   assert.equal(await db.sync_queue.count(), 0);
   const syncedSet = await engine.logWorkoutSet({ exercise_name_en: "Row", set_number: 1, weight_kg: 10, reps: 10 });

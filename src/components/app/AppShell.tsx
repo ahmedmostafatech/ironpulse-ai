@@ -14,10 +14,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const publicPage = pathname === "/" || pathname === "/login" || pathname === "/about";
   const [coach, setCoach] = useState(false);
   return <>
-    <a href="#main-content" className="skip-link">{t("Skip to content", "انتقل إلى المحتوى")}</a>
+    <a href="#main-content" className="skip-link">{t("Skip to content", "روح للمحتوى")}</a>
     <SiteHeader homeHref={userId ? "/dashboard" : "/"} account={!publicPage && userId ? <AccountMenu onOpenCoach={() => setCoach(true)} /> : undefined} />
     {children}
-    <footer className="site-footer"><Link href="/about">{t("Sources and image credits", "المصادر وحقوق الصور")}</Link></footer>
+    <footer className="site-footer"><Link href="/about" prefetch={false}>{t("Sources and image credits", "المصادر وحقوق الصور")}</Link></footer>
     <RagCoachDrawer open={coach} onClose={() => setCoach(false)} />
   </>;
 }

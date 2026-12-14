@@ -86,7 +86,9 @@ Originally, `ai_unavailable` meant either a non-timeout network failure or any n
 | `upstream_network_error`, `upstream_timeout` | Network failure or a 40-second Gemini deadline, including body reads. Retry without re-entering answers. |
 | `embedding_invalid` | Gemini returned an invalid/non-768-dimensional query vector. |
 | `invalid_output`, `exercise_ids_invalid`, `ungrounded_ai_response` | Output parsing, schema/routine validation, exercise IDs, or source IDs failed. No plan is saved. |
-| `plan_save_failed`, `request_timeout` | Check plan persistence or the logged stage at the overall deadline. |
+| `request_timeout` | Check the logged stage at the overall deadline. |
+
+`POST /api/ai/generate-plan` returns an unsaved draft with HTTP 200. The plan editor writes the confirmed plan to the user's Supabase account and caches it in IndexedDB. If confirmation fails, check the browser's `workout_plans` requests and site storage. Retrying confirmation reuses the draft ID.
 
 Paste these read-only checks into the Supabase SQL editor. Missing tables/functions or vector errors indicate missing migrations; an empty result/count indicates missing data. The full bundled corpus currently contains 886 exercises and 30 research chunks. Counts may differ if the project contains additional data.
 

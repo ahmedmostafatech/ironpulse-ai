@@ -53,17 +53,11 @@
 .generationNote { display: flex; gap: 16px; padding-block: 14px; }
 .generationNote svg { flex-shrink: 0; }
 .generationNote p { font-size: .83rem; line-height: 1.8; }
-.successIcon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--lime); color: var(--on-accent); margin-block: 26px 20px; }
-.success h3 { font-size: 1.6rem; line-height: 1.4; }
-.success > p { line-height: 1.8; }
-.planDays { display: grid; gap: 10px; margin-block: 24px; }
-.planDays > div { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 16px; font-size: .85rem; }
-.nutritionSummary { display: flex; flex-wrap: wrap; gap: 18px; margin-block: 24px; font-size: .95rem; }
 .error { margin-block: 24px 0; padding: 16px; border: 2px solid currentColor; border-radius: 12px; color: var(--danger); background: var(--danger-surface); font-size: .9rem; line-height: 1.8; }
 .spin { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }.sidebar { position: static; }.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }.step { flex-direction: column; text-align: center; font-size: .73rem; gap: 8px; }.sideNote { display: none; }.intro { margin-block-end: 28px; } }
-@media (max-width: 600px) { .roleGrid { grid-template-columns: minmax(0, 1fr); }.choice { min-height: 100px; }.roleGrid .choice { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px 14px; }.roleGrid .choice svg { grid-row: span 2; }.roleGrid .choice strong { padding-inline-end: 20px; }.roleGrid .choice span { grid-column: 2; }.goalGrid { grid-template-columns: minmax(0, 1fr); }.measurements { gap: 10px; }.measurements label { font-size: .8rem; }.days { gap: 6px; }.day { min-height: 85px; }.step { font-size: .66rem; }.content { padding: 22px 18px; }.review > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }.planDays > div { grid-template-columns: 25px minmax(0, 1fr); }.planDays > div > :last-child { grid-column: 2; }.actions > * { flex: 1; } }
+@media (max-width: 600px) { .roleGrid { grid-template-columns: minmax(0, 1fr); }.choice { min-height: 100px; }.roleGrid .choice { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px 14px; }.roleGrid .choice svg { grid-row: span 2; }.roleGrid .choice strong { padding-inline-end: 20px; }.roleGrid .choice span { grid-column: 2; }.goalGrid { grid-template-columns: minmax(0, 1fr); }.measurements { gap: 10px; }.measurements label { font-size: .8rem; }.days { gap: 6px; }.day { min-height: 85px; }.step { font-size: .66rem; }.content { padding: 22px 18px; }.review > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }.actions > * { flex: 1; } }
 :global(.senior) .layout, :global([data-senior="true"]) .layout { grid-template-columns: minmax(0, 1fr); }
 :global(.senior) .sidebar, :global([data-senior="true"]) .sidebar { position: static; }
 :global(.senior) .steps, :global([data-senior="true"]) .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
