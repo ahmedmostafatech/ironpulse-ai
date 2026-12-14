@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { PwaRegister } from "@/components/pwa-register";
-import { AppProvider } from "@/components/app/AppProvider";
+import { RouteShell } from "@/components/app/RouteShell";
 import { displayPreferenceScript } from "@/lib/app/display-preferences";
 import "./globals.css";
 
@@ -33,8 +32,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
       </head>
       <body>
-        <AppProvider>{children}</AppProvider>
-        <PwaRegister />
+        <RouteShell>{children}</RouteShell>
       </body>
     </html>
   );

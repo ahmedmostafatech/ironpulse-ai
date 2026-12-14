@@ -1,21 +1,23 @@
-"use client";
-
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
-import { useApp } from "@/components/app/AppProvider";
+import { Activity, ArrowRight, LockKeyhole } from "lucide-react";
 import { GoogleOAuthButton } from "./GoogleOAuthButton";
-import "@/components/landing/landing.css";
+import "./login.css";
 
 export function LoginPanel({ next, failed }: { next?: string; failed: boolean }) {
-  const { t } = useApp();
-  return <main id="main-content" className="app-page" style={{ minHeight: "75svh", display: "grid", placeItems: "center" }}>
-    <section className="panel" style={{ width: "min(100%,460px)", padding: "32px" }}>
-      <Link href="/" className="button button-secondary"><ArrowLeft size={15} />{t("Back to IronPulse", "العودة إلى آيرون بالس")}</Link>
-      <h1 className="page-heading" style={{ fontSize: "2rem" }}>{t("Your training, in sync.", "تدريبك، بخطوات متناسقة.")}</h1>
-      <p className="muted" style={{ lineHeight: 1.9, fontSize: ".86rem" }}>{t("Sign in to build your plan and back up your progress. Your gym session stays available offline after its first visit.", "سجّل الدخول لإنشاء خطتك وحفظ تقدمك. تبقى جلستك متاحة دون اتصال بعد زيارتها الأولى.")}</p>
-      {failed && <p role="alert" className="oauth-error">{t("Google sign-in could not be completed. Please try again.", "تعذر إكمال تسجيل الدخول باستخدام Google. حاول مجدداً.")}</p>}
-      <GoogleOAuthButton next={next} />
-      <p className="muted" style={{ display: "flex", alignItems: "center", gap: 7, fontSize: ".7rem", marginTop: 25 }}><ShieldCheck size={16} />{t("Your health data belongs to you.", "بياناتك الصحية ملكك.")}</p>
-    </section>
+  return <main id="main-content" className="marketing-page login-page">
+    <div className="login-container">
+      <Link href="/" className="login-back"><ArrowRight size={16} aria-hidden="true" />رجوع للرئيسية</Link>
+      <section className="login-card" aria-labelledby="login-title">
+        <div className="login-brand" aria-label="آيرون بالس">
+          <span className="login-brand-mark"><Activity size={26} aria-hidden="true" /></span>
+          <bdi lang="en" dir="ltr">IRONPULSE <span>AI</span></bdi>
+        </div>
+        <h1 id="login-title">أهلا بيك</h1>
+        <p className="login-description">سجل دخولك بحساب <bdi lang="en" dir="ltr">Google</bdi> عشان تحفظ خطتك وتابع تقدمك في الجيم.</p>
+        {failed && <p role="alert" className="oauth-error">الدخول مكملش المرة دي. جرب تاني من نفس الزرار.</p>}
+        <GoogleOAuthButton next={next} />
+        <p className="login-privacy"><LockKeyhole size={14} aria-hidden="true" />بياناتك محفوظة لحسابك بس.</p>
+      </section>
+    </div>
   </main>;
 }

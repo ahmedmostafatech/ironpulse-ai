@@ -1,48 +1,57 @@
-"use client";
-
-import Link from "next/link";
-import { useState } from "react";
-import { ArrowUpRight, ShieldCheck, WifiOff, MoveUpRight } from "lucide-react";
-import { useApp } from "@/components/app/AppProvider";
+import Image from "next/image";
+import { ClipboardList, MessageCircle, WifiOff } from "lucide-react";
 import { GoogleOAuthButton } from "@/components/auth/GoogleOAuthButton";
-import { cn } from "@/lib/utils";
-import { TrainingSpaces } from "./TrainingSpaces";
 import "./landing.css";
 
-const modes = [
-  { en: "Train", ar: "تمرّن", image: "landing", altEn: "Strength equipment on the gym floor", altAr: "معدات القوة في صالة التدريب", titleEn: <>BUILD YOUR<br />NEXT LEVEL.</>, titleAr: <>قوّتك تبدأ<br />من هنا.</>, copyEn: "Your body. Your pace. A training plan that learns your limits and makes every rep count.", copyAr: "جسمك. إيقاعك. خطة تدريب تراعي حدودك وتعطي كل تكرار معنى." },
-  { en: "Recover", ar: "تعافَ", image: "recovery", altEn: "Athlete practising mobility and recovery", altAr: "ممارسة المرونة والتعافي", titleEn: <>REST WITH<br />INTENTION.</>, titleAr: <>تعافَ اليوم.<br />تقدّم غداً.</>, copyEn: "Listen to your daily readiness. Make space for recovery, then come back stronger.", copyAr: "تابع استعدادك كل يوم. امنح التعافي وقته وعد إلى التدريب بطاقة أفضل." },
-  { en: "Fuel", ar: "تغذَّ", image: "upper-body", altEn: "Athlete preparing for strength training", altAr: "رياضي يستعد لتدريب القوة", titleEn: <>FUEL YOUR<br />POTENTIAL.</>, titleAr: <>غذِّ طاقتك.<br />حقّق هدفك.</>, copyEn: "Bring protein, calories and hydration into one daily rhythm. Built around your goals.", copyAr: "اجمع البروتين والسعرات والماء في روتين يومي يدعم أهدافك." },
+const valuePoints = [
+  { title: "خطة متفصلة على بياناتك", body: "بنحددلك التمارين والعدات وأوزان البداية على حسب سنك ووزنك وهدفك.", icon: ClipboardList },
+  { title: "شغال معاك جوه الجيم أوفلاين", body: "سجل أوزانك وعداتك ومؤقت الراحة حتى لو مفيش شبكة في الجيم.", icon: WifiOff },
+  { title: "مدرب ذكي فاهم حالتك", body: "بيراعي أي إصابة عندك ويجاوب على أسئلتك بناء على أبحاث رياضية موثوقة.", icon: MessageCircle },
+];
+
+const steps = [
+  { number: "١", copy: <>سجل دخولك بحساب <bdi lang="en" dir="ltr">Google</bdi></> },
+  { number: "٢", copy: "جاوب على كام سؤال سريع عن هدفك وإصاباتك" },
+  { number: "٣", copy: "راجع خطتك وعدلها وابدأ تمرينك" },
 ];
 
 export function LandingHero() {
-  const { t, language, userId } = useApp();
-  const [mode, setMode] = useState(0);
-  const current = modes[mode];
-  return <main id="main-content" className="landing-page">
-    <section className="editorial-hero" aria-labelledby="landing-title">
-      <div className="hero-copy-panel">
-        <div className="hero-kicker"><span className="hero-dot" /><span className="eyebrow">{t("THE SCIENCE OF SHOWING UP", "علم التدريب. قوة الاستمرار.")}</span></div>
-        <div className="hero-switcher" role="group" aria-label={t("Explore your training space", "استكشف مساحتك التدريبية")}>
-          {modes.map((item, index) => <button className={cn("hero-mode", mode === index && "active")} key={item.en} aria-pressed={mode === index} onClick={() => setMode(index)}><span className="mono">0{index + 1}</span>{t(item.en, item.ar)}</button>)}
+  return <main id="main-content" className="marketing-page landing-page" lang="ar" dir="rtl">
+    <section className="landing-hero" aria-labelledby="landing-title">
+      <div className="landing-hero-copy">
+        <h1 id="landing-title">قوتك بتبدأ من هنا.</h1>
+        <p className="landing-subtitle">جسمك، وقتك، وخطة تمرين متفصلة على مقاسك وتراعي إصاباتك.</p>
+        <div className="landing-hero-action">
+          <GoogleOAuthButton />
+          <p className="landing-trust">دخول سريع بحساب جوجل من غير باسورد، وبياناتك محفوظة لحسابك بس.</p>
         </div>
-        <div className="hero-editorial-copy" aria-live="polite">
-          <p className="hero-arabic" lang={language === "en" ? "ar" : "en"} dir={language === "en" ? "rtl" : "ltr"}>{language === "en" ? "كل تكرار، خطوة لقدّام." : "EVERY REP. A STEP FORWARD."}</p>
-          <h1 id="landing-title">{language === "ar" ? current.titleAr : current.titleEn}</h1>
-          <p className="hero-description">{t(current.copyEn, current.copyAr)}</p>
-        </div>
-        <div className="hero-signin">{userId ? <Link href="/dashboard" className="button button-primary">{t("Open your command center", "افتح مركز قيادتك")}<ArrowUpRight size={18} /></Link> : <GoogleOAuthButton />}
-          <p className="hero-signin-note">{t("A smarter start. One account for every stage of life.", "بداية أذكى. حساب واحد لكل مرحلة من حياتك.")}</p>
-        </div>
-        <div className="hero-trust"><span><WifiOff size={15} aria-hidden="true" />{t("Ready when Wi-Fi isn't", "جاهز حتى دون إنترنت")}</span><span><ShieldCheck size={15} aria-hidden="true" />{t("Built around your body", "مصمم حول احتياجات جسمك")}</span></div>
       </div>
-      <div className="hero-photo-panel">
-        <img key={current.image} src={`/images/editorial/${current.image}.jpg`} alt={t(current.altEn, current.altAr)} fetchPriority="high" width="2200" height="2800" />
-        <div className="photo-index">{t("IRONPULSE", "آيرون بالس")}</div>
-        <div className="photo-caption"><span className="photo-caption-label mono">{t("BUILT FOR YOUR REAL LIFE", "تدريب يناسب حياتك")}</span><p>{t("More intention.", "هدف أوضح.")}<br /><strong>{t("Every session.", "كل جلسة.")}</strong></p><span className="photo-arrow"><MoveUpRight size={34} aria-hidden="true" /></span></div>
+      <div className="landing-hero-visual">
+        <Image src="/images/editorial/lower-body.jpg" alt="رياضي بيتمرن على البار في الجيم" fill priority sizes="(max-width: 700px) 100vw, 50vw" />
       </div>
     </section>
-    <TrainingSpaces />
-    <footer className="landing-footer"><span>{t("YOUR NEXT CHAPTER STARTS HERE", "فصلك القادم يبدأ هنا")}</span><span>{t("Train with purpose. Progress with care.", "تدرّب بهدف. وتقدّم بعناية.")}</span></footer>
+
+    <section className="landing-values" aria-labelledby="values-title">
+      <h2 id="values-title">تمرين أذكى، من غير تعقيد</h2>
+      <div className="landing-value-grid">
+        {valuePoints.map(({ title, body, icon: Icon }) => <article className="landing-value-card" key={title}>
+          <Icon size={22} aria-hidden="true" />
+          <h3>{title}</h3>
+          <p>{body}</p>
+        </article>)}
+      </div>
+    </section>
+
+    <section className="landing-steps" aria-labelledby="steps-title">
+      <div className="landing-section-heading"><span className="landing-section-mark" aria-hidden="true" /><h2 id="steps-title">تلات خطوات وتبدأ</h2><p>كل اللي محتاجه عشان تدخل الجيم بخطة واضحة.</p></div>
+      <ol className="landing-step-list">
+        {steps.map(({ number, copy }) => <li key={number}><span aria-hidden="true">{number}</span><p>{copy}</p></li>)}
+      </ol>
+    </section>
+
+    <section className="landing-final-cta" aria-labelledby="final-cta-title">
+      <h2 id="final-cta-title">جاهز تبدأ على مقاسك؟</h2>
+      <GoogleOAuthButton />
+    </section>
   </main>;
 }
