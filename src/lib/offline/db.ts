@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import bundledExercises from "@/data/exercises-full.json";
+import bundledExercises from "@/data/exercises-index.json";
 import type { ProfileRecord, ReadinessRecord } from "@/lib/app/types";
 
 export type ExerciseDifficulty = "beginner" | "intermediate" | "advanced";
@@ -12,8 +12,8 @@ export interface ExerciseRecord {
   name_en: string;
   name_ar: string;
   target_muscles: string[];
-  instructions_en: string;
-  instructions_ar: string;
+  instructions_en?: string;
+  instructions_ar?: string;
   contraindications: string[];
   equipment: string[];
   difficulty: ExerciseDifficulty;
@@ -218,9 +218,6 @@ type BundledExercise = {
   secondary_muscles: string[];
   equipment: string[];
   difficulty: ExerciseDifficulty;
-  instructions_en?: string;
-  instructions_ar?: string;
-  cues_ar?: string[];
   contraindications: string[];
   safe_alternatives: string[];
   image_urls?: string[];
@@ -248,7 +245,7 @@ function catalogVersion(): string {
 const bundledCatalogVersion = catalogVersion();
 let seedInFlight: Promise<number> | null = null;
 
-/** Updates the full public catalog while retaining local IDs and server UUIDs. */
+/** Updates the public search index while retaining local IDs and server UUIDs. */
 export async function seedExerciseLibrary(): Promise<number> {
   if (typeof window === "undefined") return 0;
   if (seedInFlight) return seedInFlight;
@@ -269,8 +266,8 @@ export async function seedExerciseLibrary(): Promise<number> {
           id: old?.id ?? exercise.slug,
           server_id: old?.server_id,
           target_muscles: [...new Set([exercise.primary_muscle, ...exercise.secondary_muscles])],
-          instructions_en: exercise.instructions_en ?? exercise.name_en,
-          instructions_ar: exercise.instructions_ar ?? exercise.cues_ar?.join("\n") ?? exercise.name_ar,
+          instructions_en: old?.instructions_en,
+          instructions_ar: old?.instructions_ar,
           image_urls: exercise.image_urls ?? [],
           is_active: true,
           source: "seed",

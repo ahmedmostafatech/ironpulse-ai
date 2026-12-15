@@ -202,6 +202,19 @@ async function atomicWrite(path: string, bytes: string | Buffer) {
 }
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 
+// The library needs search and safety fields offline. Keep the long source
+// instructions and planning coefficients out of the initial client bundle.
+export function libraryIndex(catalog: Exercise[]) {
+  const rows = catalog.map(({ slug, name_en, name_ar, primary_muscle, secondary_muscles,
+    primary_muscle_ar, secondary_muscles_ar, equipment, equipment_ar, difficulty,
+    movement_pattern, contraindications, safe_alternatives, image_urls, category }) => JSON.stringify({
+    slug, name_en, name_ar, primary_muscle, secondary_muscles, primary_muscle_ar,
+    secondary_muscles_ar, equipment, equipment_ar, difficulty, movement_pattern,
+    contraindications, safe_alternatives, image_urls, category,
+  }));
+  return "[\n" + rows.join(",\n") + "\n]\n";
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.some((arg) => arg !== "--verify" && !/^--concurrency=\d+$/.test(arg))) throw new Error("Usage: npm run media:fetch -- [--concurrency=8] [--verify]");
@@ -214,6 +227,8 @@ async function main() {
     const publicCatalog = await readFile(resolve(ROOT, "public/exercises/catalog.json"), "utf8");
     const curated: Curated[] = JSON.parse(await readFile(resolve(ROOT, "src/data/exercises-curated.json"), "utf8"));
     if (catalog.length < 870 || new Set(catalog.map((entry) => entry.slug)).size !== catalog.length) throw new Error("Catalog count/slug invariant failed");
+    const index = await readFile(resolve(ROOT, "src/data/exercises-index.json"), "utf8");
+    if (index !== libraryIndex(catalog)) throw new Error("The offline library index is out of date");
     if (publicCatalog !== json(catalog)) throw new Error("Public and application catalogs differ");
     if (manifest.exercise_count !== catalog.length || manifest.source_exercise_count + manifest.retained_curated_count !== catalog.length) throw new Error("Manifest/catalog exercise count mismatch");
     const images = catalog.flatMap((entry) => entry.image_urls);
@@ -332,6 +347,7 @@ async function main() {
     upstream_without_instructions: source.filter((entry) => entry.instructions.length === 0).map((entry) => entry.id),
     images: assets.map((item) => item.path), assets };
   await atomicWrite(resolve(ROOT, "src/data/exercises-full.json"), json(catalog));
+  await atomicWrite(resolve(ROOT, "src/data/exercises-index.json"), libraryIndex(catalog));
   await atomicWrite(resolve(ROOT, "public/exercises/catalog.json"), json(catalog));
   await atomicWrite(resolve(ROOT, "public/exercises/manifest.json"), json(manifest));
   await atomicWrite(resolve(ROOT, "scripts/media/free-exercise-db.LICENSE.md"), license);

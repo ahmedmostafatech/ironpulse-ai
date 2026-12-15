@@ -28,7 +28,9 @@ This performs a transactional upsert by slug, preserving existing exercise UUIDs
 
 ## Offline use
 
-Open `/exercises` while connected. IndexedDB seeds all 886 records and supports English/Arabic search plus muscle, equipment and difficulty filters. The service worker downloads actual local photo bytes with bounded concurrency and retry/resume. Wait for **All exercise photos saved for offline use** before relying on the complete photo library without a connection. Storage limits or interrupted downloads show a resumable status; caching image URLs alone does not make a photograph available offline. Subsequent page loads refresh the catalog when its content changes without replacing workout references.
+Open `/exercises` while connected. The importer generates `src/data/exercises-index.json` from the full catalog, and `npm run media:verify` checks that they agree. IndexedDB uses this index to search all 886 exercises in Arabic or English and filter by muscle, equipment and difficulty. **عرض المزيد** adds 20 cards. Only cards entering the viewport request thumbnails in browsers supporting IntersectionObserver. Opening details loads the available original pair and requests the full instructions if needed. Local Arabic cues remain available offline.
+
+To prepare for a workout, sign in while connected and select **حفظ تمارين خطتي للأوفلاين** from the account menu. The app checks the latest active plan, removes duplicate paths and fetches up to four missing photos at a time. Wait for **صور تمارين خطتك جاهزة من غير نت.** before disconnecting. If a download stops, reconnect, check free space and select the same action again. Repeat after changing plans or clearing site storage. The browser may evict cached files. A cached thumbnail alone cannot supply both full-size photos.
 
 ## Sources and licenses
 

@@ -9,6 +9,8 @@ import { useApp } from "@/components/app/AppProvider";
 import { ExerciseMuscles } from "./exercise-muscles";
 import { egyptianTechnique } from "./exercise-technique";
 
+const PAGE_SIZE = 20;
+
 const labels = {
   en: {
     title: "Exercise library", intro: "Tap a muscle on the diagram or choose one below to filter exercises.",
@@ -27,7 +29,7 @@ const labels = {
     all: "الكل", loading: "بنجهز التمارين…", start: "البداية", finish: "النهاية", instructions: "تعمل التمرين إزاي؟",
     alternative: "تمارين تانية ممكن تناسبك", injuries: "خد بالك لو عندك",
     sample: "لو عندك إصابة، اسأل متخصص قبل ما تجرب التمرين ده أو أي بديل ليه.",
-    noImages: "مفيش صور للتمرين ده", empty: "مفيش نتائج. جرب تغير البحث أو الاختيارات.", more: "شوف تمارين أكتر",
+    noImages: "مفيش صور للتمرين ده", empty: "مفيش نتائج. جرب تغير البحث أو الاختيارات.", more: "عرض المزيد",
     error: "مش قادرين نفتح مكتبة التمارين دلوقتي. جرب تاني.", beginner: "مبتدئ", intermediate: "متوسط",
     advanced: "متقدم", close: "اقفل تفاصيل التمرين", video: "شاهد شرح التمرين على يوتيوب",
     preview: "العضلات اللي بتشتغل", reset: "امسح الاختيارات", results: "التمارين",
@@ -64,20 +66,38 @@ function FormVideoLink({ exercise, language }: ExerciseProps) {
 
 function ExercisePhoto({ exercise, language, index }: ExerciseProps & { index?: number }) {
   const [failed, setFailed] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const card = index === undefined;
+  const [visible, setVisible] = useState(!card);
   const src = exercise.image_urls?.[index ?? 0];
   const t = labels[language];
+
+  // Native lazy loading alone can fetch several screens below the fold.
+  useEffect(() => {
+    if (!card || !src || !frame.current) return;
+    if (!("IntersectionObserver" in window)) { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [card, src]);
   return (
-    <div className="flex aspect-[3/2] items-center justify-center overflow-hidden bg-neutral-950 text-sm text-neutral-300">
-      {src && !failed ? (
+    <div ref={frame} className="flex aspect-[3/2] items-center justify-center overflow-hidden bg-neutral-950 text-sm text-neutral-300">
+      {!src || failed ? t.noImages : visible && (
         <img
           className="h-full w-full object-contain"
           src={src}
+          srcSet={card ? `/_next/image?url=${encodeURIComponent(src)}&w=384&q=70 1x` : undefined}
           alt={`${exercise.name_en} — ${index ? t.finish : t.start}`}
-          loading={index === undefined ? "lazy" : "eager"}
+          loading={card ? "lazy" : "eager"}
           decoding="async"
           onError={() => setFailed(true)}
         />
-      ) : t.noImages}
+      )}
     </div>
   );
 }
@@ -92,7 +112,7 @@ export function ExerciseLibrary() {
   const [exercises, setExercises] = useState<ExerciseRecord[]>([]);
   const [selected, setSelected] = useState<ExerciseRecord | null>(null);
   const [preview, setPreview] = useState<ExerciseRecord | null>(null);
-  const [shown, setShown] = useState(24);
+  const [shown, setShown] = useState(PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const t = labels[language];
@@ -109,7 +129,7 @@ export function ExerciseLibrary() {
         if (cancelled) return;
         setExercises(rows);
         setPreview(rows[0] ?? null);
-        setShown(24);
+        setShown(PAGE_SIZE);
         setLoading(false);
       }).catch(() => { if (!cancelled) { setError(true); setLoading(false); } });
     }, query ? 120 : 0);
@@ -225,7 +245,7 @@ export function ExerciseLibrary() {
         </div>
       )}
       {shown < exercises.length && <div className="my-8 text-center">
-        <button type="button" onClick={() => setShown(shown + 24)} className="button button-primary">{t.more}</button>
+        <button type="button" onClick={() => setShown((count) => count + PAGE_SIZE)} className="button button-primary">{t.more}</button>
       </div>}
       <p className="muted mt-8 text-sm leading-7">{t.sample}</p>
       {selected && <ExerciseDetails exercise={selected} language={language} onClose={closeDetails} />}
@@ -236,6 +256,17 @@ export function ExerciseLibrary() {
 function ExerciseDetails({ exercise, language, onClose }: ExerciseProps & { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const t = labels[language];
+  const [instructions, setInstructions] = useState<string | null | undefined>(exercise.instructions_en);
+  useEffect(() => {
+    if (exercise.instructions_en) return;
+    let active = true;
+    void import("@/data/exercises-full.json").then(({ default: catalog }) => {
+      const text = catalog.find(row => row.slug === exercise.slug)?.instructions_en;
+      if (active) setInstructions(text || null);
+    }).catch(() => { if (active) setInstructions(null); });
+    return () => { active = false; };
+  }, [exercise]);
+
   const [alternatives, setAlternatives] = useState<ExerciseRecord[]>([]);
   useEffect(() => {
     let cancelled = false;
@@ -300,11 +331,14 @@ function ExerciseDetails({ exercise, language, onClose }: ExerciseProps & { onCl
             </div>
           ) : <p className="muted mt-4">{t.noImages}</p>}
           <h3 className="mt-5 mb-2 font-semibold">{t.instructions}</h3>
-          <p className="text-sm leading-7 whitespace-pre-line">{ar ? egyptianTechnique(exercise) : exercise.instructions_en}</p>
-          {ar && exercise.instructions_en && (
+          <p className="text-sm leading-7 whitespace-pre-line">
+            {ar ? egyptianTechnique(exercise) : instructions === undefined ? "Loading instructions…"
+              : instructions ?? "Instructions are unavailable. Reopen this exercise when connected."}
+          </p>
+          {ar && instructions && (
             <details className="mt-2 text-sm">
               <summary className="muted cursor-pointer py-2">شوف الخطوات بالإنجليزي</summary>
-              <p lang="en" dir="ltr" className="leading-7 whitespace-pre-line">{exercise.instructions_en}</p>
+              <p lang="en" dir="ltr" className="leading-7 whitespace-pre-line">{instructions}</p>
             </details>
           )}
           {!!injuries.length && (

@@ -6,44 +6,21 @@ import { useEffect, useRef, useState } from "react";
 import { Accessibility, Dumbbell, LogOut, Sparkles, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 import { useApp } from "./AppProvider";
+import { savePlanPhotos } from "@/lib/offline/plan-photos";
 
-type MediaState = "idle" | "caching" | "ready" | "partial" | "unavailable" | "storage_full";
-
-function OfflineStatus() {
-  const [state, setState] = useState<MediaState>("idle");
-  useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-    let disposed = false;
-    const listener = (event: MessageEvent) => {
-      const next = event.data?.state;
-      if (event.data?.type === "EXERCISE_MEDIA_PROGRESS"
-        && ["idle", "caching", "ready", "partial", "unavailable", "storage_full"].includes(next)) setState(next);
-    };
-    navigator.serviceWorker.addEventListener("message", listener);
-    void navigator.serviceWorker.ready.then((registration) => {
-      if (!disposed) (navigator.serviceWorker.controller ?? registration.active)?.postMessage({ type: "GET_EXERCISE_MEDIA_STATUS" });
-    });
-    return () => { disposed = true; navigator.serviceWorker.removeEventListener("message", listener); };
-  }, []);
-
-  if (state === "idle") return null;
-  const text = state === "ready" ? "صور التمارين جاهزة من غير نت."
-    : state === "caching" ? "بنحفظ صور التمارين عشان تشوفها من غير نت."
-      : state === "storage_full" ? "فضي شوية مساحة عشان نكمل حفظ الصور."
-        : "اتصل بالنت عشان نكمل حفظ الصور.";
-  return <div className="account-offline-status">
-    <p role="status">{text}</p>
-    {state !== "ready" && state !== "caching" && <button type="button" className="utility" onClick={() => {
-      void navigator.serviceWorker.ready.then((registration) => {
-        (navigator.serviceWorker.controller ?? registration.active)?.postMessage({ type: "CACHE_EXERCISE_MEDIA" });
-      });
-    }}>كمل الحفظ</button>}
-  </div>;
-}
+const photoStatus = {
+  idle: "",
+  caching: "بنحفظ صور تمارين خطتك…",
+  ready: "صور تمارين خطتك جاهزة من غير نت.",
+  empty: "مفيش صور متاحة لخطة نشطة دلوقتي.",
+  partial: "في صور لسه متحفظتش. اتأكد من النت والمساحة وجرب تاني.",
+  unavailable: "معرفناش نحفظ الصور. افتح الصفحة بالنت وجرب تاني.",
+};
 
 export function AccountMenu({ onOpenCoach }: { onOpenCoach: () => void }) {
   const { senior, userId, profile, profileReady, updateProfile, profileSyncState } = useApp();
   const pathname = usePathname();
+  const [photos, setPhotos] = useState<keyof typeof photoStatus>("idle");
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -64,6 +41,13 @@ export function AccountMenu({ onOpenCoach }: { onOpenCoach: () => void }) {
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
   }, [menuOpen]);
+
+  async function downloadPhotos() {
+    if (!userId || photos === "caching") return;
+    setPhotos("caching");
+    try { setPhotos(await savePlanPhotos(userId)); }
+    catch { setPhotos("unavailable"); }
+  }
 
   async function toggleSenior() {
     try { await updateProfile({ senior_mode: !senior }); setError(""); }
@@ -90,7 +74,11 @@ export function AccountMenu({ onOpenCoach }: { onOpenCoach: () => void }) {
         <Link href="/exercises" prefetch={false} className="utility" onClick={() => setMenuOpen(false)}><Dumbbell size={17} aria-hidden="true" />مكتبة التمارين</Link>
         <button type="button" className="utility" disabled={!profileReady} onClick={() => void toggleSenior()} aria-pressed={senior}><Accessibility size={17} aria-hidden="true" />وضع كبار السن</button>
         <button type="button" className="utility" disabled={signingOut} onClick={() => void signOut()}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button>
-        <OfflineStatus />
+        <div className="account-offline-status">
+          <button type="button" className="utility" disabled={!profileReady} aria-disabled={photos === "caching"}
+            onClick={() => void downloadPhotos()}>حفظ تمارين خطتي للأوفلاين</button>
+          {photos !== "idle" && <p role="status">{photoStatus[photos]}</p>}
+        </div>
         {(profileSyncState === "error" || profileSyncState === "offline") && <p className="account-note" role="status">اختياراتك محفوظة على الجهاز ده.</p>}
         {error && <p className="account-error" role="alert">{error}</p>}
       </div>}

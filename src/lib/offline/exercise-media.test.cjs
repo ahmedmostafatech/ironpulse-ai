@@ -4,7 +4,6 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const listeners = new Map();
 const cacheStores = new Map();
-const messages = [];
 const origin = "https://ironpulse.test";
 const key = (value) => new URL(typeof value === "string" ? value : value.url, origin).href;
 const cacheStore = (name) => {
@@ -18,10 +17,7 @@ const cacheStore = (name) => {
 };
 const images = Array.from({ length: 19 }, (_, index) => `/exercises/movement-${index}/0.jpg`);
 const manifests = [];
-let inflight = 0;
-let maxInflight = 0;
 let imageRequests = 0;
-let transient = true;
 let offline = false;
 const navigations = [];
 async function fakeFetch(input, options) {
@@ -35,24 +31,21 @@ async function fakeFetch(input, options) {
     return new Response("private account page", { headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" } });
   }
   if (offline) throw new TypeError("Network unavailable");
-  if (pathname === "/exercises/manifest.json") return Response.json({ version: "test-v1", images });
-  if (pathname === "/images/editorial/manifest.json") return Response.json({ assets: [{ local_path: "/images/editorial/landing.jpg" }] });
   if (pathname === "/manifest.json") return Response.json({ name: "IronPulse" });
   if (pathname === "/icon.svg") return new Response("<svg></svg>", { headers: { "Content-Type": "image/svg+xml" } });
   if (pathname.endsWith(".jpg")) {
-    imageRequests += 1; inflight += 1; maxInflight = Math.max(maxInflight, inflight);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    inflight -= 1;
-    if (pathname === images[3] && transient) { transient = false; return new Response("retry", { status: 503 }); }
+    imageRequests += 1;
+    if (pathname === images[3]) return new Response("unavailable", { status: 503 });
     return new Response(new Uint8Array([255, 216, 255, 217]), { headers: { "Content-Type": "image/jpeg" } });
   }
-  return new Response("<html></html>", { headers: { "Content-Type": "text/html" } });
+  if (pathname === "/exercises" || pathname === "/offline") assert.equal(options.credentials, "omit");
+  return new Response('<html><img src="/exercises/test/1.jpg"><script src="/_next/static/app.js"></script></html>', { headers: { "Content-Type": "text/html" } });
 }
 const context = vm.createContext({
   Response, URL, AbortSignal, setTimeout, fetch: fakeFetch,
   self: {
     location: { origin },
-    clients: { matchAll: async () => [{ postMessage: (message) => messages.push({ ...message }) }], claim: async () => {} },
+    clients: { claim: async () => {} },
     skipWaiting: async () => {},
     addEventListener: (type, listener) => listeners.set(type, listener),
   },
@@ -74,11 +67,22 @@ async function dispatch(type, event) {
 async function run() {
   cacheStore("unrelated-cache"); cacheStore("ironpulse-shell-v2");
   cacheStore("ironpulse-fonts-v1");
+  cacheStore("ironpulse-media-oldrevision"); cacheStore("ironpulse-media-v10");
+  await dispatch("install", {});
   await dispatch("activate", {});
+  assert.ok(!cacheStores.has("ironpulse-media-oldrevision"));
+  assert.ok(cacheStores.has("ironpulse-media-v10"));
   assert.ok(!cacheStores.has("ironpulse-fonts-v1"));
   assert.ok(cacheStores.has("unrelated-cache"), "activation must preserve unrelated applications' caches");
   assert.ok(!cacheStores.has("ironpulse-shell-v2"));
-  await dispatch("install", {});
+  await dispatch("message", { data: { type: "CACHE_SHELL", path: "/exercises" } });
+  offline = true;
+  assert.equal((await navigate("/")).headers.get("location"), `${origin}/exercises`, "offline launch after a library-only visit");
+  offline = false;
+  await dispatch("message", { data: { type: "CACHE_SHELL", path: "/offline" } });
+  await dispatch("message", { data: { type: "CACHE_SHELL", path: "/dashboard" } });
+  await dispatch("message", { data: { type: "CACHE_EXERCISE_MEDIA" } });
+  assert.equal(imageRequests, 0, "installation, shell preparation and obsolete messages cannot start photo downloads");
   async function asset(url) {
     let response;
     await dispatch("fetch", { request: { url: new URL(url, origin).href, method: "GET", mode: "cors" }, respondWith: (promise) => { response = promise; } });
@@ -89,18 +93,15 @@ async function run() {
   await asset("/manifest.json");
   await asset("/manifest.json");
   assert.deepEqual(manifests, ["/manifest.json"], "a browser manifest request is cached after the first visit");
-  const warm = () => dispatch("message", { data: { type: "CACHE_EXERCISE_MEDIA" } });
-  await Promise.all([warm(), warm()]);
-  assert.ok(maxInflight <= 6 && maxInflight > 1, "media requests use bounded parallelism");
-  assert.equal(messages.at(-1).state, "ready");
-  assert.equal(messages.at(-1).cached, 20);
-  const media = cacheStores.get(`ironpulse-media-${messages.at(-1).version}`);
-  assert.equal(media.size, 20);
-  assert.ok([...media.keys()].every(url => url.endsWith(".jpg")));
-  assert.equal(imageRequests, 21, "the transient image failure was retried");
-  await warm();
-  assert.deepEqual(manifests, ["/manifest.json", "/exercises/manifest.json", "/images/editorial/manifest.json"]);
-  assert.equal(imageRequests, 21, "repeat warming reuses cached photos");
+  await asset(images[0]);
+  await asset(images[0]);
+  await asset("/images/editorial/landing.jpg");
+  assert.equal(imageRequests, 2, "only viewed images are downloaded, once");
+  const media = cacheStores.get("ironpulse-media-v10");
+  assert.equal(media.size, 2);
+  assert.equal((await asset(images[3])).status, 503);
+  assert.equal(media.size, 2, "do not cache failures");
+  assert.deepEqual(manifests, ["/manifest.json"]);
   async function navigate(pathname) {
     let response;
     await dispatch("fetch", { request: { url: `${origin}${pathname}`, method: "GET", mode: "navigate" }, respondWith: (promise) => { response = promise; } });
@@ -110,6 +111,11 @@ async function run() {
   const dashboard = await navigate("/dashboard");
   assert.equal(await dashboard.text(), "private account page", "online navigation returns the network response");
   offline = true;
+  assert.equal((await navigate("/")).headers.get("location"), `${origin}/offline`, "installed app prefers the prepared workout shell");
+  assert.equal((await navigate("/exercises")).status, 200);
+  assert.equal((await navigate("/offline")).status, 200);
+  assert.equal((await asset("/_next/image?url=" + encodeURIComponent(images[0]) + "&w=384&q=70")).headers.get("content-type"),
+    "image/jpeg", "a saved original works offline on the card too");
   assert.equal((await asset(images[0])).headers.get("content-type"), "image/jpeg");
   assert.equal((await asset("/images/editorial/landing.jpg")).headers.get("content-type"), "image/jpeg");
   assert.equal((await asset("/icon.svg")).headers.get("content-type"), "image/svg+xml", "cached app icon is intercepted offline");
@@ -122,6 +128,8 @@ async function run() {
     "/exercises/manifest.json", "/exercises/catalog.json", "/images/editorial/manifest.json",
     "/exercises/curl/file.svg", "/anatomy/back.svg", "/exercises/curl/0.jpg?_rsc=test",
   ];
+  const failCoach = () => assert.fail("Coach POST must go straight to the server");
+  listeners.get("fetch")({ request: { url: `${origin}/api/ai/coach`, method: "POST" }, respondWith: failCoach, waitUntil: failCoach });
   for (const path of bypass) {
     for (const mode of ["navigate", "cors"]) {
       const fail = () => assert.fail(`Request must bypass worker: ${path}`);
@@ -140,6 +148,6 @@ async function run() {
     const pathname = new URL(url).pathname;
     return pathname !== "/dashboard" && !pathname.startsWith("/workout/");
   })), "neither online private HTML nor offline redirects enter Cache Storage");
-  console.log("PASS: local shell and photos, bounded retry, manifest deduplication, offline fallback and network bypass");
+  console.log("PASS: local shell and photos, on-demand images, no manifest warming, old cache removal, offline fallback and network bypass");
 }
 run().catch((error) => { console.error(error); process.exitCode = 1; });

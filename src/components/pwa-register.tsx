@@ -2,54 +2,34 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { seedExerciseLibrary } from "@/lib/offline/db";
 import { registerOnlineSync } from "@/lib/offline/sync";
 
 export function PwaRegister() {
   const pathname = usePathname();
+  useEffect(() => registerOnlineSync(), []);
+
   useEffect(() => {
-    const unregisterSync = registerOnlineSync();
+    if (!("serviceWorker" in navigator)) return;
     let disposed = false;
-    void seedExerciseLibrary().catch((error: unknown) => {
-      console.error("IronPulse exercise library could not be seeded", error);
+    const prepareShell = () => {
+      const path = pathname === "/exercises" || pathname === "/about" ? pathname : "/offline";
+      // The first page can render lazy chunks before the worker takes control.
+      // Include only scripts and styles already used by this page.
+      const assets = performance.getEntriesByType("resource")
+        .map(entry => new URL(entry.name))
+        .filter(url => url.origin === location.origin && url.pathname.startsWith("/_next/static/")
+          && /\.(js|css)$/.test(url.pathname))
+        .map(url => url.pathname + url.search);
+      navigator.serviceWorker.controller?.postMessage({ type: "CACHE_SHELL", path, assets });
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", prepareShell);
+    if (navigator.serviceWorker.controller) prepareShell();
+    void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+      if (!disposed) console.error("IronPulse offline worker registration failed", error);
     });
-
-    if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js").then(async () => {
-        const registration = await navigator.serviceWorker.ready;
-        if (disposed) return;
-        const cacheableAssets = performance.getEntriesByType("resource")
-          .map((entry) => new URL(entry.name, window.location.origin))
-          .filter((url) => url.origin === window.location.origin && url.pathname.startsWith("/_next/static/"))
-          .map((url) => `${url.pathname}${url.search}`);
-        (navigator.serviceWorker.controller ?? registration.active)?.postMessage({
-          type: "CACHE_URLS",
-          urls: cacheableAssets,
-        });
-      }).catch((error: unknown) => {
-        console.error("IronPulse offline worker registration failed", error);
-      });
-    }
-
     return () => {
       disposed = true;
-      unregisterSync();
-    };
-  }, []);
-
-  // Only opening the library should start the full offline photo download.
-  useEffect(() => {
-    if (pathname !== "/exercises" || !("serviceWorker" in navigator)) return;
-    let disposed = false;
-    const prepareLibrary = async () => {
-      const registration = await navigator.serviceWorker.ready;
-      if (!disposed && navigator.onLine) registration.active?.postMessage({ type: "CACHE_EXERCISE_MEDIA" });
-    };
-    void prepareLibrary();
-    window.addEventListener("online", prepareLibrary);
-    return () => {
-      disposed = true;
-      window.removeEventListener("online", prepareLibrary);
+      navigator.serviceWorker.removeEventListener("controllerchange", prepareShell);
     };
   }, [pathname]);
 

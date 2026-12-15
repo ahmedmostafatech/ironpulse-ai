@@ -4,7 +4,7 @@ IronPulse AI is an offline-first Next.js training application. The Kinetic Lab i
 
 The production routes are `/` (Train / Recover / Fuel landing and Google sign-in), `/onboarding` (four-step family and health wizard), `/dashboard` (readiness, workouts and daily habits), `/workout/[id]` (set logging, screened swaps and rest timer), and `/exercises` (searchable bilingual exercise library). The coach drawer calls `/api/ai/coach` and syncs cited conversations to the signed-in user's account and device. Readiness is a local self check-in, not a medical measurement.
 
-The repository includes 886 exercise records and 1,746 verified local start/end photographs. Missing source photos are explicitly marked. See `public/exercises/ATTRIBUTION.md` and `public/images/editorial/LICENSE.md` for provenance. Run `npm run media:verify` to verify local files or `npm run media:fetch` to restore them. The [media pipeline guide](scripts/media/README.md) covers reproducible downloads, anatomy assets, Supabase seeding and preparing the complete photo library for offline use.
+The repository includes 886 exercise records and 1,746 verified local start/end photographs. Missing source photos are explicitly marked. See `public/exercises/ATTRIBUTION.md` and `public/images/editorial/LICENSE.md` for provenance. Run `npm run media:verify` to verify local files or `npm run media:fetch` to restore them. The [media pipeline guide](scripts/media/README.md) covers reproducible downloads, anatomy assets, Supabase seeding and saving active plan photos offline. See the [project roadmap](PROJECT_ROADMAP.md) for performance measurements, the coach investigation and upcoming phases.
 
 ## Review the visual demo
 
@@ -15,7 +15,7 @@ The **Kinetic Lab** demo uses Electric Lime (`#CCFF00`), IBM Plex Sans Arabic, P
 
 Phase 1A supplies shared semantic colors, font stacks, radii, and control sizes in [`src/app/tokens.css`](src/app/tokens.css). IBM Plex Sans Arabic renders Arabic copy with natural spacing and generous line height, Plus Jakarta Sans renders explicit English text, and JetBrains Mono renders numeric data. Cards, inputs, dialogs, hydration, status messages, and the exercise library share the same theme tokens.
 
-Phase 1B uses one 64px [`SiteHeader`](src/components/app/SiteHeader.tsx) across application pages. Public pages show the logo and **ابدأ الآن**; signed-in training pages show the logo and account menu with logout, Senior Mode, and coaching. The app stays dark, including when an older device or account preference requested light mode; a CSP-nonced bootstrap applies Senior Mode before paint. Media preparation runs in the background, with quiet status and retry inside the account menu. Page banners, catalog/media totals, sync diagnostics, and demo navigation are removed. A shared footer links to `/about` for exercise, editorial photo, and anatomy credits. Page body layouts retain their existing structure.
+Phase 1B uses one 64px [`SiteHeader`](src/components/app/SiteHeader.tsx) across application pages. Public pages show the logo and **ابدأ دلوقتي**. Signed-in training pages provide an account menu with logout, Senior Mode, coaching and an option to save plan photos. The app stays dark, including when an older device or account preference requested light mode. A CSP-nonced bootstrap applies Senior Mode before paint. A shared footer links to `/about` for exercise, editorial photo, and anatomy credits.
 
 The approved tokens, typography, bilingual rules, and accessibility requirements are saved in [`.agent/DESIGN_SYSTEM.md`](.agent/DESIGN_SYSTEM.md). The root `.editorconfig` specifies UTF-8 without BOM and LF line endings. Google Fonts load directly from their CDN when connected. System fonts provide offline fallbacks. The original bilingual prototype remains available as `demo/ui-preview.html` for local reference.
 
@@ -51,7 +51,9 @@ The app seeds a bilingual exercise catalog in IndexedDB, stores completed sets a
 
 When connectivity returns, queued writes use the signed-in browser Supabase client under RLS. Profile edits remain dirty in IndexedDB until acknowledged; Senior Mode persists on the device and the production appearance stays Arabic, RTL, and dark. New sign-ins hydrate the account's active plan, recent logs and tracker values. Data from one owner is never reassigned to another account.
 
-The service worker caches public shells, static assets, exercise JPEGs and editorial images. Opening `/exercises` starts the complete offline photo download. Supabase, other external requests and API calls bypass the worker. After a connected visit, offline dashboard/workout navigation opens a generic `/offline` shell that reads the cached local session and IndexedDB. Private server responses and API results never enter Cache Storage. Plan generation returns a temporary draft. Approving the edited plan and saving changes from the dashboard require a connection. The coach uses profile information, health restrictions, the active plan, recent sets and up to 10 previous messages. You can read and clear existing conversations offline. Sending a question needs a connection.
+The service worker caches anonymous shells, static assets and images on demand. The library shows 20 exercises at a time and requests thumbnails as cards enter view. To save the available start and end photos for your active plan, open the account menu while connected and select **حفظ تمارين خطتي للأوفلاين**. Selecting it again retries missing photos.
+
+Supabase, other external requests and API calls bypass the worker. After a connected dashboard or workout visit, offline navigation uses a generic `/offline` shell that reads the cached local session and IndexedDB. Private server responses and API results never enter Cache Storage. Plan generation returns a temporary draft. Approving the edited plan and saving changes from the dashboard require a connection. The coach uses profile information, health restrictions, the active plan, recent sets and up to 10 previous messages. You can read and clear existing conversations offline. Sending a question needs a connection.
 
 Senior profiles enable larger high-contrast controls. Youth plans use screened beginner bodyweight exercises, limited frequency and supervised technique guidance. Starting kilograms are catalog estimates or explicit calibration placeholders; youth and medical profiles receive individual nutrition guidance rather than restrictive automated targets.
 
@@ -62,6 +64,8 @@ npm run build
 npx tsc --noEmit
 node --test src/lib/app/display-preferences.test.cjs src/lib/app/plan-editor.test.cjs
 node src/lib/offline/exercise-media.test.cjs
+node src/lib/offline/plan-photos.test.cjs
+npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/exercise-catalog.test.cjs
 npm run media:verify
 node --test src/app/api/ai/_lib/api-security.test.cjs
 npm exec --yes --package=fake-indexeddb --package=tsx -- node src/lib/offline/sync-engine.test.cjs
