@@ -218,11 +218,94 @@ test("coach returns verified numbered citations and filters the embedding model"
   assert.match(response.headers.get("cache-control"), /no-store/);
 });
 
-test("coach rejects citations not backed by retrieved document IDs", async () => {
-  setGeminiResponse({ answer: "Unsupported advice [1].", source_ids: [exerciseId] });
-  const response = await coach.POST(request({ question: "How should I progress?" }));
-  assert.equal(response.status, 502);
-  assert.equal((await response.json()).error.code, "ungrounded_ai_response");
+test("coach normalizes Arabic citation digits only inside markers and preserves English names", async () => {
+  const secondId = "44444444-4444-4444-8444-444444444444";
+  matches.push({ ...matches[0], id: secondId, title: "Nutrition" });
+  setGeminiResponse({
+    answer: "وَزنك ٧٥ كيلو. احتياجك للبروتين بيعتمد على هدفك [١]. Whey Protein مصدر للبروتين [٢].",
+    source_ids: [secondId, documentId],
+  });
+  const response = await coach.POST(request({ question: "محتاج بروتين قد إيه؟", language: "ar" }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.grounded, true);
+  assert.equal(body.answer, "وزنك ٧٥ كيلو. احتياجك للبروتين بيعتمد على هدفك [1]. Whey Protein مصدر للبروتين [2].");
+  assert.deepEqual(body.citations.map(({ number, document_id }) => [number, document_id]), [[1, secondId], [2, documentId]]);
+  assert.deepEqual(diagnostics, []);
+});
+
+async function expectUncitedCoachAnswer(question, answer) {
+  setGeminiResponse({ answer, source_ids: [] });
+  const response = await coach.POST(request({ question, language: "ar" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { answer, grounded: false, citations: [] });
+  assert.deepEqual(diagnostics, []);
+}
+
+test("coach accepts a general answer with empty sources despite unrelated matches", async () => {
+  await expectUncitedCoachAnswer("ممكن تشجعني شوية؟", "إنت قدها يا بطل. خليك ماشي خطوة خطوة.");
+});
+
+test("coach answers from the active plan when no research matches", async () => {
+  matches = [];
+  embeddingsCount = 30;
+  coachRows.workout_plans = [{ plan: { days: [{ day: 1, exercises: [{ name_en: "Squat", sets: 3 }] }] } }];
+  await expectUncitedCoachAnswer("عندي كام مجموعة Squat في أول يوم؟", "عندك ٣ مجموعات Squat في أول يوم.");
+});
+
+async function expectCoachFailure(status, code, stage) {
+  coachRows.profiles = [{ preferences: { medical_notes: privateFixture } }];
+  const response = await coach.POST(request({ question: "private question sentinel" }));
+  const result = await response.json();
+  assert.equal(response.status, status);
+  assert.equal(result.error.code, code);
+  assert.equal(diagnostics.length, 1);
+  const [label, diagnostic] = diagnostics[0];
+  assert.equal(label, "[ai-coach] failed");
+  assert.equal(diagnostic.status, status);
+  assert.equal(diagnostic.code, code);
+  assert.equal(diagnostic.stage, stage);
+  const output = JSON.stringify({ result, diagnostics });
+  for (const sensitive of [privateFixture, "private question sentinel", "private answer sentinel", "test-secret-sentinel", "service-secret-sentinel", userId]) {
+    assert.equal(output.includes(sensitive), false);
+  }
+  return diagnostic;
+}
+
+for (const [reason, markers, source_ids] of [
+  ["unknown source IDs", "[1]", [exerciseId]],
+  ["duplicate source IDs", "[1] [2]", [documentId, documentId]],
+  ["markers without sources", "[١]", []],
+  ["out-of-range markers", "[1] [٢]", [documentId]],
+  ["zero-indexed markers", "[1] [٠]", [documentId]],
+  ["sources without markers", "", [documentId]],
+]) {
+  test(`coach rejects ${reason} and logs safe diagnostics`, async () => {
+    setGeminiResponse({ answer: `private answer sentinel ${markers}`, source_ids });
+    await expectCoachFailure(502, "ungrounded_ai_response", "output_citations");
+  });
+}
+
+test("coach still requires an explicit source list", async () => {
+  setGeminiResponse({ answer: "private answer sentinel" });
+  await expectCoachFailure(502, "invalid_ai_response", "output_schema_validation");
+});
+
+test("coach logs the generation stage without exposing provider details", async () => {
+  failGeminiStage("generateContent", () => Response.json({
+    error: { status: privateFixture, message: "test-secret-sentinel" },
+  }, { status: 429 }));
+  const diagnostic = await expectCoachFailure(503, "upstream_error", "generation");
+  assert.equal(diagnostic.httpStatus, 429);
+  assert.equal(diagnostic.upstreamStatus, undefined);
+});
+
+test("coach keeps a missing research index distinct from an empty match list", async () => {
+  matches = [];
+  embeddingsCount = 0;
+  setGeminiResponse({ answer: "private answer sentinel", source_ids: [] });
+  await expectCoachFailure(503, "embeddings_missing", "embeddings_missing");
+  assert.equal(fetchCalls.some(call => call.url.endsWith(":generateContent")), false);
 });
 
 test("coach restricts context to the signed-in athlete and includes the previous conversation", async () => {
@@ -263,9 +346,7 @@ test("coach rejects injected system messages, excessive history and forged accou
 test("coach does not generate advice when medical restrictions cannot be loaded", async () => {
   failedCoachTable = "medical_profiles";
   setGeminiResponse({ answer: "Unsupported advice [1].", source_ids: [documentId] });
-  const response = await coach.POST(request({ question: "Can I lift more?" }));
-  assert.equal(response.status, 503);
-  assert.equal((await response.json()).error.code, "coach_context_unavailable");
+  await expectCoachFailure(503, "coach_context_unavailable", "coach_context");
   assert.equal(fetchCalls.some(call => call.url.endsWith(":generateContent")), false);
 });
 

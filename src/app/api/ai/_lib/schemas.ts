@@ -58,9 +58,16 @@ export const generatedPlan = z.object({
   source_ids: z.array(z.string().uuid()).min(1).max(8),
 }).strict();
 
+function normalizeCoachAnswer(answer: string) {
+  // Keep numbers in the prose (weights, sets, etc.) exactly as written.
+  return answer.normalize("NFC").replace(/[\u064B-\u065F\u0670]/gu, "")
+    .replace(/\[\s*([0-9٠-٩]+)\s*\]/gu, (_, digits: string) =>
+      `[${digits.replace(/[٠-٩]/gu, digit => String(digit.charCodeAt(0) - 0x0660))}]`);
+}
+
 export const generatedCoachAnswer = z.object({
-  answer: z.string().trim().min(1).max(8_000),
-  source_ids: z.array(z.string().uuid()).min(1).max(6),
+  answer: z.string().transform(normalizeCoachAnswer).pipe(z.string().trim().min(1).max(8_000)),
+  source_ids: z.array(z.string().uuid()).max(6),
 }).strict();
 
 const ragDocument = z.object({
@@ -147,7 +154,10 @@ export const coachResponseSchema = {
   type: "OBJECT",
   properties: {
     answer: { type: "STRING" },
-    source_ids: { type: "ARRAY", items: { type: "STRING" } },
+    source_ids: {
+      type: "ARRAY", items: { type: "STRING" },
+      description: "Distinct retrieved document IDs in citation order. Return [] when no document is cited.",
+    },
   },
   required: ["answer", "source_ids"],
 };

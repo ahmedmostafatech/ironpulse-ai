@@ -26,16 +26,18 @@ export function jsonResponse(body: unknown, status = 200, extraHeaders?: Headers
   return response;
 }
 
-export function errorResponse(error: unknown, stage?: string) {
+export function errorResponse(error: unknown, stage?: string, route?: "coach" | "generate-plan") {
   const known = error instanceof ApiError;
+  const status = known ? error.status : 500;
   if (stage || (known && error.diagnostic)) {
     const diagnostic = known ? error.diagnostic : undefined;
     // Never log error messages, bodies, prompts, validation values or user IDs.
     const upstreamStatuses = ["OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS",
       "PERMISSION_DENIED", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"];
-    console.error("[ai] request failed", {
+    console.error(route === "coach" ? "[ai-coach] failed" : "[ai] request failed", {
       stage: diagnostic?.stage ?? stage,
       code: known ? error.code : "internal_error",
+      ...(route === "coach" && { status }),
       httpStatus: diagnostic?.httpStatus,
       upstreamStatus: typeof diagnostic?.upstreamStatus === "string" && upstreamStatuses.includes(diagnostic.upstreamStatus) ? diagnostic.upstreamStatus : undefined,
       databaseCode: typeof diagnostic?.databaseCode === "string" && /^(?:[A-Z0-9]{5}|PGRST\d{3})$/.test(diagnostic.databaseCode) ? diagnostic.databaseCode : undefined,
@@ -46,7 +48,7 @@ export function errorResponse(error: unknown, stage?: string) {
       code: known ? error.code : "internal_error",
       message: known ? error.message : "The request could not be completed. Please try again.",
     },
-  }, known ? error.status : 500, known && error.retryAfter !== undefined
+  }, status, known && error.retryAfter !== undefined
     ? { "Retry-After": String(error.retryAfter) }
     : undefined);
 }

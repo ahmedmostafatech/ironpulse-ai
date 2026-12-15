@@ -59,8 +59,10 @@ export async function coachContext(supabase: Awaited<ReturnType<typeof createCli
       .eq("user_id", userId).order("performed_at", { ascending: false }).limit(30).abortSignal(deadline),
   ]);
   // A failed restrictions lookup must never be interpreted as medical clearance.
-  if ([profiles, medical, conditions, plans, logs].some(result => result.error)) {
-    throw new ApiError(503, "coach_context_unavailable", "Your training context could not be loaded.");
+  const failure = [profiles, medical, conditions, plans, logs].find(result => result.error)?.error;
+  if (failure) {
+    throw new ApiError(503, "coach_context_unavailable", "Your training context could not be loaded.", undefined,
+      { stage: "coach_context", databaseCode: failure.code });
   }
   const preferences: unknown = profiles.data?.[0]?.preferences;
   const profile = record(preferences) ? preferences : {};
