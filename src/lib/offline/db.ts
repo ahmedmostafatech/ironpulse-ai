@@ -105,7 +105,7 @@ export interface CoachMessageRecord {
   sync_state: SyncState;
 }
 
-export type SyncMutationKind = "workout_log" | "daily_tracker";
+export type SyncMutationKind = "workout_log" | "daily_tracker" | "profile_command";
 
 export interface SyncQueueRecord {
   id?: number;
@@ -116,17 +116,27 @@ export interface SyncQueueRecord {
   created_at: string;
   attempts: number;
   last_error?: string;
-  table: "workout_logs" | "daily_trackers";
-  operation: "insert" | "update" | "delete";
+  table: "workout_logs" | "daily_trackers" | "profiles";
+  operation: "insert" | "update" | "delete" | "command";
   client_mutation_id: string;
-  status: "pending" | "syncing" | "failed" | "blocked";
+  status: "pending" | "in_flight" | "synced" | "retry_wait" | "conflict" | "permanent_failure" | "cancelled";
   next_retry_at?: number;
+  claim_id?: string;
+  claim_expires_at?: number;
+  command_type?: "profile.update-display-name";
+  receipt_id?: string;
+  resulting_revision?: number;
+  last_error_classification?: "network" | "server" | "validation" | "authentication" | "conflict" | "invalid_response" | "persistence";
+  last_error_details?: Record<string, unknown>;
+  synced_at?: string;
 }
 
 export interface SyncLeaseRecord {
   key: string;
-  owner: string;
-  expires_at: number;
+  owner?: string;
+  expires_at?: number;
+  last_success_at?: string;
+  last_error_classification?: string;
 }
 
 class IronPulseDatabase extends Dexie {
@@ -172,7 +182,7 @@ class IronPulseDatabase extends Dexie {
         record.operation = record.kind === "workout_log" ? "insert" : "update";
         record.client_mutation_id = record.kind === "workout_log"
           ? record.record_id : crypto.randomUUID();
-        record.status = record.owner_user_id ? "pending" : "blocked";
+        record.status = record.owner_user_id ? "pending" : "cancelled";
         record.payload.client_mutation_id = record.client_mutation_id;
         // Legacy snapshots are converted once when flushed, using their local baseline.
         if (record.kind === "daily_tracker") record.payload.legacy_snapshot = true;
@@ -204,6 +214,21 @@ class IronPulseDatabase extends Dexie {
       }
       await transaction.table("coach_messages").bulkPut(legacy);
       await saved.bulkDelete(legacy.filter(message => message.role === "assistant").map(message => message.id));
+    });
+    this.version(6).stores({
+      sync_queue: "++id, kind, table, record_id, owner_user_id, created_at, status, &client_mutation_id, command_type, [owner_user_id+created_at], [owner_user_id+status]",
+    }).upgrade(async transaction => {
+      await transaction.table("sync_queue").toCollection().modify((record: SyncQueueRecord) => {
+        const legacyStatus = record.status as string;
+        if (legacyStatus === "syncing" || legacyStatus === "failed") {
+          record.status = "retry_wait";
+          record.next_retry_at = 0;
+        } else if (legacyStatus === "blocked") {
+          record.status = "cancelled";
+        }
+        record.claim_id = undefined;
+        record.claim_expires_at = undefined;
+      });
     });
   }
 }

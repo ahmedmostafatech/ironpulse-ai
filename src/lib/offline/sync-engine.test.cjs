@@ -93,7 +93,7 @@ async function run() {
   await engine.syncPendingMutations();
   assert.equal(authReads, 1, "a nonempty queue still verifies the current user");
   assert.equal(workouts.has(pendingSet.id), false, "undo while offline sends insert then deletion in order");
-  assert.equal(await db.sync_queue.count(), 0);
+  assert.equal((await db.sync_queue.where("status").equals("synced").count()), 2);
   const syncedSet = await engine.logWorkoutSet({ exercise_name_en: "Row", set_number: 1, weight_kg: 10, reps: 10 });
   await engine.syncPendingMutations();
   await engine.undoWorkoutSet(syncedSet.id);
@@ -102,7 +102,7 @@ async function run() {
   assert.equal(workouts.has(syncedSet.id), false, "remote deletion committed even with a lost response");
   await db.sync_queue.toCollection().modify({ next_retry_at: 0 });
   await engine.syncPendingMutations();
-  assert.equal(await db.sync_queue.count(), 0, "retrying deletion is idempotent");
+  assert.equal((await db.sync_queue.where("status").equals("synced").count()), 4, "acknowledged queue history remains durable");
   await engine.incrementWater(250, day);
   await engine.saveNutrition(130, 2100, day);
   assert.equal((await db.daily_trackers.get(`${ownerA}:${day}`)).water_ml, 250, "nutrition preserves hydration");
@@ -155,19 +155,20 @@ async function run() {
   await engine.incrementWater(250, day);
   engine.setOfflineOwner(null);
   await engine.incrementWater(250, day);
+  engine.setOfflineOwner(ownerB);
   await engine.syncPendingMutations();
-  assert.equal(await db.sync_queue.count(), 2, "other-account and guest data stay local");
+  assert.equal(await db.sync_queue.count(), 3, "queue retains both the other account's receipt and guest history");
   assert.equal(serverRows.has(`${ownerA}:${day}`), false);
   assert.equal(serverRows.get(`${ownerB}:${day}`).water_ml, 250);
   signedInUser = ownerA;
   engine.setOfflineOwner(ownerA);
   await engine.syncPendingMutations();
-  assert.equal(await db.sync_queue.count(), 1, "guest data is never silently assigned to a login");
+  assert.equal((await db.sync_queue.where("status").equals("cancelled").count()), 1, "guest data is never silently assigned to a login");
 
   await reset();
   await engine.incrementWater(250, day);
   const onClaim = (changes) => {
-    if (changes.status === "syncing") {
+    if (changes.status === "in_flight") {
       signedInUser = ownerB;
       engine.setOfflineOwner(ownerB);
     }
@@ -176,7 +177,7 @@ async function run() {
   try {
     await engine.syncPendingMutations();
     assert.equal(calls.length, 0, "an account change while claiming a queue item prevents its send");
-    assert.equal((await db.sync_queue.toArray())[0].status, "pending");
+    assert.equal((await db.sync_queue.toArray())[0].status, "retry_wait");
   } finally { db.sync_queue.hook("updating").unsubscribe(onClaim); }
 
   await reset();
@@ -215,7 +216,42 @@ async function run() {
   assert.equal((await db.active_plan.get("legacy-plan")).id, "legacy-plan");
   db.close();
   await db.delete();
-  console.log("PASS: concurrent local taps, FIFO, lost-response retries, workout deduplication, account isolation, creatine toggles, v1 upgrade preserves data");
+
+  const version5 = new Dexie("IronPulseAI");
+  version5.version(5).stores({
+    exercises: "id, &slug, server_id, name_en, name_ar, primary_muscle, *secondary_muscles, *target_muscles, *equipment, difficulty, category, source",
+    workout_plans: "id, owner_user_id, status, updated_at",
+    active_plan: "id, owner_user_id, status, updated_at",
+    saved_rag_answers: "id, owner_user_id, created_at",
+    workout_logs: "id, owner_user_id, sync_state, performed_at, workout_plan_id, exercise_slug, client_mutation_id",
+    daily_trackers: "id, owner_user_id, tracked_on, sync_state, client_mutation_id",
+    sync_queue: "++id, kind, table, record_id, owner_user_id, created_at, status, &client_mutation_id, [owner_user_id+created_at]",
+    sync_meta: "key",
+    catalog_meta: "key",
+    profiles: "id",
+    readiness: "id, owner_user_id, tracked_on",
+    coach_messages: "[user_id+id], user_id, [user_id+created_at], [user_id+sync_state]",
+    coach_resets: "user_id",
+  });
+  await version5.open();
+  await version5.table("profiles").put({ id: ownerA, profile: { user_id: ownerA, display_name: "Keep" }, dirty: false });
+  await version5.table("sync_queue").bulkAdd([
+    { kind: "workout_log", table: "workout_logs", operation: "insert", record_id: "recover", owner_user_id: ownerA,
+      payload: {}, client_mutation_id: crypto.randomUUID(), status: "syncing", attempts: 2, created_at: new Date().toISOString() },
+    { kind: "workout_log", table: "workout_logs", operation: "insert", record_id: "retry", owner_user_id: ownerA,
+      payload: {}, client_mutation_id: crypto.randomUUID(), status: "failed", attempts: 3, created_at: new Date().toISOString() },
+    { kind: "daily_tracker", table: "daily_trackers", operation: "update", record_id: "guest", owner_user_id: null,
+      payload: {}, client_mutation_id: crypto.randomUUID(), status: "blocked", attempts: 0, created_at: new Date().toISOString() },
+  ]);
+  version5.close();
+  await db.open();
+  assert.equal((await db.profiles.get(ownerA)).profile.display_name, "Keep", "version 6 preserves profile rows");
+  const upgraded = await db.sync_queue.orderBy("id").toArray();
+  assert.deepEqual(upgraded.map(row => row.status), ["retry_wait", "retry_wait", "cancelled"]);
+  assert.equal(upgraded[0].next_retry_at, 0, "abandoned syncing records become recoverable");
+  db.close();
+  await db.delete();
+  console.log("PASS: concurrent local taps, lost-response retries, owner isolation, creatine toggles, v1/v5 upgrades preserve data and recover old queue states");
 }
 
 run().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => db.close());

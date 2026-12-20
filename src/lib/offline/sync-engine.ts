@@ -6,6 +6,12 @@ import {
   type SyncQueueRecord,
   type WorkoutLogRecord,
 } from "@/lib/offline/db";
+import {
+  profileUpdateCommandSchema,
+  type ProfileUpdateCommand,
+  type ProfileUpdateReceipt,
+} from "@/application/commands/profile-command";
+import { profileCommandResultSchema } from "@/infrastructure/supabase/profile-command-repository";
 
 export interface WorkoutSetInput {
   workout_plan_id?: string | null;
@@ -33,7 +39,21 @@ export interface SyncSummary {
   synced: number;
   failed: number;
   pending: number;
+  conflicts?: number;
+  permanentFailures?: number;
   reason?: "offline" | "sign_in_required" | "configuration_required" | "busy";
+}
+
+export interface SyncDiagnostics {
+  pending: number;
+  inFlight: number;
+  retryWait: number;
+  synced: number;
+  conflicts: number;
+  permanentFailures: number;
+  cancelled: number;
+  lastSuccessfulSyncAt: string | null;
+  lastErrorClassification: string | null;
 }
 
 interface TrackerChange {
@@ -52,9 +72,46 @@ interface ServerTracker {
 }
 
 class SyncOwnershipChanged extends Error {}
+type SyncErrorClass = NonNullable<SyncQueueRecord["last_error_classification"]>;
+
+class SyncDeliveryError extends Error {
+  constructor(
+    readonly classification: SyncErrorClass,
+    message: string,
+    readonly retryAfterMs?: number,
+    readonly receipt?: ProfileUpdateReceipt,
+    readonly details?: Record<string, unknown>,
+  ) { super(message); }
+}
+
+const allowedTransitions: Record<SyncQueueRecord["status"], readonly SyncQueueRecord["status"][]> = {
+  pending: ["in_flight", "cancelled"],
+  in_flight: ["synced", "retry_wait", "conflict", "permanent_failure"],
+  retry_wait: ["in_flight", "cancelled"],
+  synced: [],
+  conflict: [],
+  permanent_failure: [],
+  cancelled: [],
+};
+
+export function assertOutboxTransition(from: SyncQueueRecord["status"], to: SyncQueueRecord["status"]): void {
+  if (!allowedTransitions[from].includes(to)) throw new Error(`Invalid outbox transition: ${from} -> ${to}.`);
+}
+
+async function transitionOutboxRecord(
+  id: number,
+  to: SyncQueueRecord["status"],
+  changes: Partial<SyncQueueRecord> = {},
+): Promise<void> {
+  const current = await db.sync_queue.get(id);
+  if (!current) throw new Error("Outbox record disappeared during a state transition.");
+  assertOutboxTransition(current.status, to);
+  await db.sync_queue.update(id, { ...changes, status: to });
+}
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const leaseKey = "queue-flush";
+const diagnosticsKey = (ownerId: string) => `queue-status:${ownerId}`;
 const leaseLifetime = 45_000;
 let offlineOwnerId: string | null = null;
 let authGeneration = 0;
@@ -63,15 +120,29 @@ let listenerCount = 0;
 let stopListening: (() => void) | undefined;
 let kickSync: (() => void) | undefined;
 
+function notifySyncState(): void {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new Event("ironpulse:sync-state"));
+  }
+}
+
 /** Auth initialization may call this before enabling tracker controls. No network work occurs here. */
 export function setOfflineOwner(userId: string | null): void {
   if (userId !== null && !uuidPattern.test(userId)) throw new Error("Invalid offline owner ID.");
   if (offlineOwnerId !== userId) authGeneration += 1;
   offlineOwnerId = userId;
+  if (userId) void wakeAuthenticationRetries(userId).catch(() => undefined);
 }
 
 export function getOfflineOwner(): string | null {
   return offlineOwnerId;
+}
+
+/** Authentication events release commands paused by an expired session. */
+export async function wakeAuthenticationRetries(ownerId: string): Promise<void> {
+  await db.sync_queue.where("owner_user_id").equals(ownerId)
+    .filter(item => item.status === "retry_wait" && item.last_error_classification === "authentication")
+    .modify({ next_retry_at: 0 });
 }
 
 function getLocalDate(): string {
@@ -117,7 +188,7 @@ async function enqueue(
     client_mutation_id: mutationId,
     payload: { ...payload, client_mutation_id: mutationId },
     created_at: new Date().toISOString(),
-    status: ownerId ? "pending" : "blocked",
+    status: ownerId ? "pending" : "cancelled",
     attempts: 0,
   });
 }
@@ -162,7 +233,7 @@ export async function undoWorkoutSet(id: string): Promise<void> {
     await db.sync_queue.add({
       kind: "workout_log", table: "workout_logs", operation: "delete", record_id: id,
       owner_user_id: offlineOwnerId, payload: { id }, client_mutation_id: mutationId,
-      status: offlineOwnerId ? "pending" : "blocked", attempts: 0, created_at: new Date().toISOString(),
+      status: offlineOwnerId ? "pending" : "cancelled", attempts: 0, created_at: new Date().toISOString(),
     });
   });
   scheduleSync();
@@ -248,7 +319,86 @@ function online(): boolean {
 }
 
 async function summary(reason?: SyncSummary["reason"]): Promise<SyncSummary> {
-  return { synced: 0, failed: 0, pending: typeof window === "undefined" ? 0 : await db.sync_queue.count(), reason };
+  const rows = typeof window !== "undefined" && offlineOwnerId
+    ? await db.sync_queue.where("owner_user_id").equals(offlineOwnerId).toArray() : [];
+  return {
+    synced: 0,
+    failed: 0,
+    pending: rows.filter(row => activeStatus(row.status)).length,
+    conflicts: rows.filter(row => row.status === "conflict").length,
+    permanentFailures: rows.filter(row => row.status === "permanent_failure").length,
+    reason,
+  };
+}
+
+function activeStatus(status: SyncQueueRecord["status"]): boolean {
+  return status === "pending" || status === "in_flight" || status === "retry_wait";
+}
+
+function relatedMutation(left: SyncQueueRecord, right: SyncQueueRecord): boolean {
+  return left.owner_user_id === right.owner_user_id && left.table === right.table && left.record_id === right.record_id;
+}
+
+function hasUnresolvedPredecessor(item: SyncQueueRecord, rows: SyncQueueRecord[]): boolean {
+  return rows.some(previous => previous.id !== undefined && item.id !== undefined && previous.id < item.id!
+    && relatedMutation(previous, item)
+    && (activeStatus(previous.status) || previous.status === "conflict" || previous.status === "permanent_failure"));
+}
+
+function nextEligible(rows: SyncQueueRecord[], now = Date.now()): SyncQueueRecord | undefined {
+  return rows.find(item => (item.status === "pending" || item.status === "retry_wait")
+    && (item.next_retry_at ?? 0) <= now && !hasUnresolvedPredecessor(item, rows));
+}
+
+function retryAfterMilliseconds(header: string | null, now = Date.now()): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  const parsed = Number.isFinite(seconds) && seconds >= 0 ? now + seconds * 1000 : Date.parse(header);
+  if (!Number.isFinite(parsed)) return undefined;
+  return Math.max(0, Math.min(24 * 60 * 60 * 1000, parsed - now));
+}
+
+export function retryDelayMilliseconds(attempt: number, random = Math.random(), retryAfterMs?: number): number {
+  const exponent = Math.max(0, Math.min(12, Math.trunc(attempt) - 1));
+  const backoff = Math.min(60 * 60 * 1000, 1_000 * 2 ** exponent);
+  const jittered = Math.round(backoff * (0.75 + Math.max(0, Math.min(1, random)) * 0.5));
+  return Math.max(jittered, Math.min(24 * 60 * 60 * 1000, retryAfterMs ?? 0));
+}
+
+export async function getSyncDiagnostics(ownerId = offlineOwnerId): Promise<SyncDiagnostics> {
+  const rows = ownerId ? await db.sync_queue.where("owner_user_id").equals(ownerId).toArray() : [];
+  const meta = ownerId ? await db.sync_meta.get(diagnosticsKey(ownerId)) : undefined;
+  return {
+    pending: rows.filter(row => row.status === "pending").length,
+    inFlight: rows.filter(row => row.status === "in_flight").length,
+    retryWait: rows.filter(row => row.status === "retry_wait").length,
+    synced: rows.filter(row => row.status === "synced").length,
+    conflicts: rows.filter(row => row.status === "conflict").length,
+    permanentFailures: rows.filter(row => row.status === "permanent_failure").length,
+    cancelled: rows.filter(row => row.status === "cancelled").length,
+    lastSuccessfulSyncAt: meta?.last_success_at ?? null,
+    lastErrorClassification: meta?.last_error_classification ?? null,
+  };
+}
+
+/** IndexedDB transaction is the cross-tab fallback when Web Locks are unavailable. */
+export async function acquireSyncLease(ownerToken: string, now = Date.now()): Promise<boolean> {
+  return db.transaction("rw", db.sync_meta, async () => {
+    const lease = await db.sync_meta.get(leaseKey);
+    if (lease?.owner && (lease.expires_at ?? 0) > now) return false;
+    await db.sync_meta.put({ ...lease, key: leaseKey, owner: ownerToken, expires_at: now + leaseLifetime });
+    return true;
+  });
+}
+
+async function wakeTime(ownerId: string): Promise<number | null> {
+  const rows = (await db.sync_queue.where("owner_user_id").equals(ownerId).toArray()).sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  const eligible = rows.filter(item => !hasUnresolvedPredecessor(item, rows)
+    && (item.status === "pending" || item.status === "retry_wait" || item.status === "in_flight"));
+  if (!eligible.length) return null;
+  return Math.min(...eligible.map(item => item.status === "in_flight"
+    ? item.claim_expires_at ?? Date.now() + leaseLifetime
+    : item.next_retry_at ?? 0));
 }
 
 async function prepareLegacyTracker(
@@ -273,9 +423,85 @@ async function prepareLegacyTracker(
   item.payload = payload;
 }
 
+async function deliverProfileCommand(
+  item: SyncQueueRecord,
+  ensureOwnership: () => Promise<void>,
+): Promise<ProfileUpdateReceipt> {
+  let command: ProfileUpdateCommand;
+  try { command = profileUpdateCommandSchema.parse(item.payload); }
+  catch { throw new SyncDeliveryError("validation", "invalid_command"); }
+  if (command.commandId !== item.client_mutation_id || command.commandType !== item.command_type
+    || item.owner_user_id === null || (command.userId && command.userId !== item.owner_user_id)) {
+    throw new SyncDeliveryError("validation", "command_identity_mismatch");
+  }
+  await ensureOwnership();
+  let response: Response;
+  try {
+    response = await fetch("/api/commands/profile", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(command),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new SyncDeliveryError("network", "network_error");
+  }
+  if (response.status === 401) throw new SyncDeliveryError("authentication", "authentication_required");
+  if (response.status === 408) throw new SyncDeliveryError("network", "request_timeout", retryAfterMilliseconds(response.headers.get("retry-after")));
+  if (response.status === 429) throw new SyncDeliveryError("server", "rate_limited", retryAfterMilliseconds(response.headers.get("retry-after")));
+  if (response.status >= 500) throw new SyncDeliveryError("server", "server_error", retryAfterMilliseconds(response.headers.get("retry-after")));
+
+  let value: unknown;
+  try { value = await response.json(); }
+  catch { throw new SyncDeliveryError("invalid_response", "malformed_response"); }
+  const parsed = profileCommandResultSchema.safeParse(value);
+  if (!parsed.success) throw new SyncDeliveryError("invalid_response", "unexpected_response");
+  const result = parsed.data;
+  const receipt = result.ok ? result.value.receipt : result.receipt;
+  if (receipt && (receipt.commandId !== command.commandId || receipt.userId !== item.owner_user_id
+    || receipt.commandType !== command.commandType || receipt.commandCreatedAt !== command.createdAt)) {
+    throw new SyncDeliveryError("invalid_response", "receipt_identity_mismatch");
+  }
+  if (result.ok) {
+    const expectedResult = command.expectedRevision === null ? 1 : command.expectedRevision + 1;
+    if (response.status !== 200 || !receipt || receipt.outcome !== "applied"
+      || receipt.resultingRevision !== expectedResult) {
+      throw new SyncDeliveryError("invalid_response", "receipt_result_mismatch");
+    }
+    return receipt;
+  }
+  if (result.error.code === "conflict" && receipt?.outcome === "conflict") {
+    throw new SyncDeliveryError("conflict", "revision_conflict", undefined, receipt,
+      result.error.details ? { ...result.error.details } : undefined);
+  }
+  if (result.error.code === "persistence_failure") {
+    throw new SyncDeliveryError("persistence", "outcome_unconfirmed", retryAfterMilliseconds(response.headers.get("retry-after")));
+  }
+  if (result.error.code === "unauthenticated") {
+    throw new SyncDeliveryError("authentication", "authentication_required");
+  }
+  if (result.error.code === "conflict") {
+    throw new SyncDeliveryError("invalid_response", "conflict_receipt_missing");
+  }
+  if (result.error.code === "unauthorized") {
+    throw new SyncDeliveryError("authentication", "authentication_owner_changed");
+  }
+  if (result.error.code === "invalid_input") {
+    throw new SyncDeliveryError("validation", result.error.code);
+  }
+  if (receipt && receipt.outcome === "rejected") {
+    throw new SyncDeliveryError("validation", result.error.code, undefined, receipt);
+  }
+  if (response.status === 401) throw new SyncDeliveryError("authentication", "authentication_required");
+  throw new SyncDeliveryError("invalid_response", "unclassified_command_failure");
+}
+
 async function writeMutation(
   client: ReturnType<typeof createClient>, item: SyncQueueRecord, ensureOwnership: () => Promise<void>,
-): Promise<ServerTracker | null> {
+): Promise<ServerTracker | ProfileUpdateReceipt | null> {
+  if (item.kind === "profile_command") return deliverProfileCommand(item, ensureOwnership);
   if (item.table === "workout_logs") {
     if (item.operation === "delete") {
       const { error } = await client.from("workout_logs").delete().eq("id", item.record_id)
@@ -318,65 +544,89 @@ async function writeMutation(
   return data as ServerTracker | null;
 }
 
-async function acknowledge(item: SyncQueueRecord, remote: ServerTracker | null): Promise<void> {
-  await db.transaction("rw", db.sync_queue, db.workout_logs, db.daily_trackers, async () => {
-    await db.sync_queue.delete(item.id!);
+async function acknowledge(
+  item: SyncQueueRecord, remote: ServerTracker | ProfileUpdateReceipt | null, claimId: string,
+): Promise<boolean> {
+  return db.transaction("rw", db.sync_queue, db.workout_logs, db.daily_trackers, db.profiles, db.sync_meta, async () => {
+    const current = await db.sync_queue.get(item.id!);
+    if (!current || current.status !== "in_flight" || current.claim_id !== claimId) return false;
+    await transitionOutboxRecord(item.id!, "synced", {
+      synced_at: new Date().toISOString(), claim_id: undefined,
+      claim_expires_at: undefined, next_retry_at: undefined, last_error_classification: undefined,
+      last_error_details: undefined,
+    });
+    if (item.kind === "profile_command") {
+      const receipt = remote as ProfileUpdateReceipt;
+      const resultingRevision = receipt.resultingRevision;
+      const profile = await db.profiles.get(item.owner_user_id!);
+      if (resultingRevision !== null && profile?.profile?.user_id === item.owner_user_id
+        && (profile.canonical_revision == null || profile.canonical_revision <= resultingRevision)) {
+        await db.profiles.update(item.owner_user_id!, {
+          canonical_revision: receipt.resultingRevision,
+          canonical_display_name: true,
+        });
+      }
+      const statusKey = diagnosticsKey(item.owner_user_id!);
+      const meta = await db.sync_meta.get(statusKey);
+      await db.sync_meta.put({ ...meta, key: statusKey, last_success_at: receipt.processedAt,
+        last_error_classification: undefined });
+      return true;
+    }
     if (item.table === "workout_logs") {
       await db.workout_logs.update(item.record_id, { sync_state: "synced", synced_at: new Date().toISOString() });
-      return;
-    }
-    const local = await db.daily_trackers.get(item.record_id);
-    if (!local) return;
-    const remaining = await db.sync_queue.where("record_id").equals(item.record_id)
-      .filter((entry) => entry.owner_user_id === item.owner_user_id).sortBy("id");
-    if (remote && [remote.water_ml, remote.creatine_g, remote.protein_g, remote.calories]
-      .every((value) => typeof value === "number" && Number.isFinite(value))) {
-      // Rebase unsent optimistic changes on the acknowledged server state, preserving rapid taps.
-      const totals = { water_ml: remote.water_ml, creatine_g: remote.creatine_g,
-        protein_g: remote.protein_g, calories: remote.calories };
-      for (const pending of remaining) {
-        totals.water_ml = Math.max(0, totals.water_ml + Number(pending.payload.water_ml_delta ?? 0));
-        if (pending.payload.creatine_g != null) totals.creatine_g = Number(pending.payload.creatine_g);
-        if (pending.payload.protein_g != null) totals.protein_g = Number(pending.payload.protein_g);
-        if (pending.payload.calories != null) totals.calories = Number(pending.payload.calories);
+    } else {
+      const local = await db.daily_trackers.get(item.record_id);
+      if (local) {
+        const remaining = await db.sync_queue.where("record_id").equals(item.record_id)
+          .filter((entry) => entry.owner_user_id === item.owner_user_id && activeStatus(entry.status)).sortBy("id");
+        if (remote && "water_ml" in remote && [remote.water_ml, remote.creatine_g, remote.protein_g, remote.calories]
+          .every((value) => typeof value === "number" && Number.isFinite(value))) {
+          // Rebase unsent optimistic changes on the acknowledged server state, preserving rapid taps.
+          const totals = { water_ml: remote.water_ml, creatine_g: remote.creatine_g,
+            protein_g: remote.protein_g, calories: remote.calories };
+          for (const pending of remaining) {
+            totals.water_ml = Math.max(0, totals.water_ml + Number(pending.payload.water_ml_delta ?? 0));
+            if (pending.payload.creatine_g != null) totals.creatine_g = Number(pending.payload.creatine_g);
+            if (pending.payload.protein_g != null) totals.protein_g = Number(pending.payload.protein_g);
+            if (pending.payload.calories != null) totals.calories = Number(pending.payload.calories);
+          }
+          Object.assign(local, totals, { creatine_taken: totals.creatine_g > 0 });
+        }
+        local.sync_state = remaining.length ? "pending" : "synced";
+        local.synced_at = remaining.length ? undefined : new Date().toISOString();
+        await db.daily_trackers.put(local);
       }
-      Object.assign(local, totals, { creatine_taken: totals.creatine_g > 0 });
     }
-    local.sync_state = remaining.length ? "pending" : "synced";
-    local.synced_at = remaining.length ? undefined : new Date().toISOString();
-    await db.daily_trackers.put(local);
+    const statusKey = diagnosticsKey(item.owner_user_id!);
+    const meta = await db.sync_meta.get(statusKey);
+    await db.sync_meta.put({ ...meta, key: statusKey, last_success_at: new Date().toISOString(),
+      last_error_classification: undefined });
+    return true;
   });
 }
 
 async function flushOwnedQueue(): Promise<SyncSummary> {
   if (!online()) return summary("offline");
-  // Empty queues and guest-only changes need no remote Auth lookup. Still verify
-  // the session with getUser before sending any account's pending mutations.
-  const queue = offlineOwnerId
-    ? db.sync_queue.where("owner_user_id").equals(offlineOwnerId)
-    : db.sync_queue.filter((item) => item.owner_user_id !== null);
-  const head = await queue.first();
-  if (!head) return { synced: 0, failed: 0, pending: 0 };
-  if ((head.next_retry_at ?? 0) > Date.now()) return summary();
+  const expectedOwner = offlineOwnerId;
+  if (!expectedOwner) return { synced: 0, failed: 0, pending: 0 };
+  const initialRows = await db.sync_queue.where("owner_user_id").equals(expectedOwner).toArray();
+  if (!initialRows.some(row => activeStatus(row.status))) return { synced: 0, failed: 0, pending: 0 };
   let client: ReturnType<typeof createClient>;
   try { client = createClient(); } catch { return summary("configuration_required"); }
   const generation = authGeneration;
   let userId: string;
   try {
     const { data, error } = await client.auth.getUser();
-    if (error || !data.user) return summary("sign_in_required");
+    if (error || !data.user) return { ...(await summary("sign_in_required")), pending: initialRows.filter(row => activeStatus(row.status)).length };
     userId = data.user.id;
-  } catch { return summary("sign_in_required"); }
-  if (generation !== authGeneration) return summary("sign_in_required");
+  } catch { return { ...(await summary("sign_in_required")), pending: initialRows.filter(row => activeStatus(row.status)).length }; }
+  if (userId !== expectedOwner || generation !== authGeneration) {
+    return { synced: 0, failed: 0, pending: initialRows.filter(row => activeStatus(row.status)).length, reason: "sign_in_required" };
+  }
 
   const leaseOwner = crypto.randomUUID();
-  const acquired = await db.transaction("rw", db.sync_meta, async () => {
-    const lease = await db.sync_meta.get(leaseKey);
-    if (lease && lease.expires_at > Date.now()) return false;
-    await db.sync_meta.put({ key: leaseKey, owner: leaseOwner, expires_at: Date.now() + leaseLifetime });
-    return true;
-  });
-  if (!acquired) return summary("busy");
+  const acquired = await acquireSyncLease(leaseOwner);
+  if (!acquired) return { synced: 0, failed: 0, pending: initialRows.filter(row => activeStatus(row.status)).length, reason: "busy" };
   let leaseLost = false;
   const heartbeat = window.setInterval(() => {
     void db.transaction("rw", db.sync_meta, async () => {
@@ -387,49 +637,93 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
   }, 10_000);
   let synced = 0;
   let failed = 0;
+  let conflicts = 0;
   const ensureOwnership = async () => {
     const lease = await db.sync_meta.get(leaseKey);
-    if (!online() || generation !== authGeneration || lease?.owner !== leaseOwner || lease.expires_at <= Date.now()) {
+    if (!online() || generation !== authGeneration || offlineOwnerId !== userId
+      || lease?.owner !== leaseOwner || (lease.expires_at ?? 0) <= Date.now()) {
       throw new SyncOwnershipChanged("The account or sync lease changed.");
     }
   };
   try {
-    // IDs record commit order; failed head entries block later writes to preserve chronology.
-    while (online() && generation === authGeneration && !leaseLost) {
+    const staleClaims = await db.sync_queue.where("owner_user_id").equals(userId).filter(item =>
+      item.status === "in_flight" && (item.claim_expires_at ?? 0) <= Date.now()).toArray();
+    for (const stale of staleClaims) await transitionOutboxRecord(stale.id!, "retry_wait", {
+      next_retry_at: 0, claim_id: undefined, claim_expires_at: undefined,
+    });
+    while (online() && generation === authGeneration && offlineOwnerId === userId && !leaseLost) {
       const lease = await db.sync_meta.get(leaseKey);
-      if (lease?.owner !== leaseOwner || lease.expires_at <= Date.now()) break;
-      const item = await db.sync_queue.orderBy("id").filter((entry) => entry.owner_user_id === userId).first();
-      if (!item || item.status === "blocked" || (item.next_retry_at ?? 0) > Date.now()) break;
+      if (lease?.owner !== leaseOwner || (lease.expires_at ?? 0) <= Date.now()) break;
+      const rows = (await db.sync_queue.where("owner_user_id").equals(userId).toArray()).sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+      const item = nextEligible(rows);
+      if (!item || item.id === undefined) break;
+      const claimId = crypto.randomUUID();
+      const claimTime = Date.now();
+      const claimed = await db.transaction("rw", db.sync_queue, async () => {
+        const latestRows = (await db.sync_queue.where("owner_user_id").equals(userId).toArray()).sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+        const latest = latestRows.find(row => row.id === item.id);
+        if (!latest || (latest.status !== "pending" && latest.status !== "retry_wait")
+          || (latest.next_retry_at ?? 0) > claimTime || hasUnresolvedPredecessor(latest, latestRows)) return false;
+        await transitionOutboxRecord(latest.id!, "in_flight", {
+          claim_id: claimId, claim_expires_at: claimTime + leaseLifetime,
+        });
+        Object.assign(item, latest, { status: "in_flight", claim_id: claimId, claim_expires_at: claimTime + leaseLifetime });
+        return true;
+      });
+      if (!claimed) continue;
       try {
-        await db.sync_queue.update(item.id!, { status: "syncing" });
-        // IDB operations yield to auth events. Recheck after claiming, just before sending.
         await ensureOwnership();
         const remote = await writeMutation(client, item, ensureOwnership);
-        // A suspended tab may lose its lease while a request is in flight. Replaying the
-        // mutation is safe; acknowledging an old response over a successor's state is not.
-        if ((await db.sync_meta.get(leaseKey))?.owner !== leaseOwner) break;
-        await acknowledge(item, remote);
+        await ensureOwnership();
+        if (!(await acknowledge(item, remote, claimId))) break;
+        notifySyncState();
         synced += 1;
       } catch (cause) {
         if (cause instanceof SyncOwnershipChanged) {
-          await db.sync_queue.update(item.id!, { status: "pending" });
+          const current = await db.sync_queue.get(item.id);
+          if (current?.claim_id === claimId) await transitionOutboxRecord(item.id, "retry_wait", {
+            next_retry_at: 0, claim_id: undefined, claim_expires_at: undefined,
+          });
           break;
         }
+        const delivery = cause instanceof SyncDeliveryError
+          ? cause
+          : new SyncDeliveryError("network", "network_error");
+        const attempts = item.attempts + (delivery.classification === "authentication" ? 0 : 1);
+        const terminal = delivery.classification === "validation" || delivery.classification === "invalid_response";
+        const status: SyncQueueRecord["status"] = delivery.classification === "conflict" ? "conflict"
+          : terminal ? "permanent_failure" : "retry_wait";
+        if (delivery.classification === "conflict") conflicts += 1;
         failed += 1;
-        const attempts = item.attempts + 1;
-        const delay = Math.min(60_000, 1000 * 2 ** Math.min(attempts, 6));
-        await db.sync_queue.update(item.id!, {
-          status: "failed", attempts, next_retry_at: Date.now() + delay,
-          last_error: cause instanceof Error ? cause.message.slice(0, 300) : "Server sync failed.",
+        const nextRetry = status === "retry_wait"
+          ? Date.now() + (delivery.classification === "authentication" ? 60_000 : retryDelayMilliseconds(attempts, Math.random(), delivery.retryAfterMs))
+          : undefined;
+        await db.transaction("rw", db.sync_queue, db.sync_meta, async () => {
+          await transitionOutboxRecord(item.id!, status, {
+            attempts,
+            next_retry_at: nextRetry,
+            claim_id: undefined,
+            claim_expires_at: undefined,
+            last_error: delivery.message,
+            last_error_classification: delivery.classification,
+            last_error_details: delivery.details,
+            receipt_id: delivery.receipt?.receiptId,
+            resulting_revision: delivery.receipt?.resultingRevision ?? undefined,
+          });
+          const statusKey = diagnosticsKey(userId);
+          const meta = await db.sync_meta.get(statusKey);
+          await db.sync_meta.put({ ...meta, key: statusKey, last_error_classification: delivery.classification });
         });
-        break;
+        notifySyncState();
       }
     }
-    return { synced, failed, pending: await db.sync_queue.where("owner_user_id").equals(userId).count() };
+    const finalRows = await db.sync_queue.where("owner_user_id").equals(userId).toArray();
+    return { synced, failed, conflicts, pending: finalRows.filter(row => activeStatus(row.status)).length };
   } finally {
     window.clearInterval(heartbeat);
     await db.transaction("rw", db.sync_meta, async () => {
-      if ((await db.sync_meta.get(leaseKey))?.owner === leaseOwner) await db.sync_meta.delete(leaseKey);
+      const lease = await db.sync_meta.get(leaseKey);
+      if (lease?.owner === leaseOwner) await db.sync_meta.put({ ...lease, owner: undefined, expires_at: undefined });
     });
   }
 }
@@ -446,6 +740,11 @@ export function syncPendingMutations(): Promise<SyncSummary> {
     })().finally(() => { syncInFlight = null; });
   }
   return syncInFlight;
+}
+
+/** Kicks the existing ref-counted worker after a successful local transaction. */
+export function scheduleSyncAttempt(): void {
+  kickSync?.();
 }
 
 /** Ref-counted startup hook: reconnects, auth changes, and new writes trigger background work. */
@@ -466,20 +765,28 @@ export function registerOnlineSync(): () => void {
         if (disposed || !online()) return;
         running = true;
         rerunRequested = false;
-        void syncPendingMutations().then((result) => {
+        void syncPendingMutations().then(async (result) => {
           running = false;
           if (rerunRequested) { run(); return; }
           if (!disposed && result.pending && result.reason !== "sign_in_required" && result.reason !== "configuration_required") {
-            timer = window.setTimeout(() => { timer = undefined; run(); }, result.failed ? 2000 : 10_000);
+            const ownerId = offlineOwnerId;
+            if (!ownerId) return;
+            const next = await wakeTime(ownerId);
+            if (next !== null) {
+              const delay = Math.max(0, Math.min(24 * 60 * 60 * 1000, next - Date.now()));
+              timer = window.setTimeout(() => { timer = undefined; run(); }, delay);
+            }
           }
         }).catch(() => {
           running = false;
-          if (!disposed) timer = window.setTimeout(() => { timer = undefined; run(); }, 10_000);
+          if (!disposed) timer = window.setTimeout(() => { timer = undefined; run(); }, 30_000);
         });
       }, 0);
     };
     kickSync = run;
     window.addEventListener("online", run);
+    window.addEventListener("focus", run);
+    document.addEventListener("visibilitychange", run);
     let unsubscribe: (() => void) | undefined;
     try {
       const client = createClient();
@@ -487,7 +794,7 @@ export function registerOnlineSync(): () => void {
         if (disposed) return;
         setOfflineOwner(session?.user.id ?? null);
         // Supabase auth callbacks must finish before calling another auth method.
-        run();
+        void (session ? wakeAuthenticationRetries(session.user.id) : Promise.resolve()).finally(run);
       });
       unsubscribe = () => subscription.unsubscribe();
     } catch { /* Guest logging works without Supabase configuration. */ }
@@ -496,6 +803,8 @@ export function registerOnlineSync(): () => void {
       disposed = true;
       if (timer !== undefined) window.clearTimeout(timer);
       window.removeEventListener("online", run);
+      window.removeEventListener("focus", run);
+      document.removeEventListener("visibilitychange", run);
       unsubscribe?.();
       kickSync = undefined;
     };

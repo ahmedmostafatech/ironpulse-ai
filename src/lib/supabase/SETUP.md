@@ -64,7 +64,7 @@ await toggleCreatine(); // toggles between 0 and 5 g
 await logWorkoutSet({ exercise_name_en: "Goblet squat", set_number: 1, weight_kg: 12, reps: 10 });
 ```
 
-Each local record and queue entry commit in one IndexedDB transaction, without a network or auth wait. Sub-10ms completion is a performance target, dependent on device/storage contention; it is not a browser timing guarantee. Immutable queue entries preserve action order. Stable mutation IDs prevent duplicate sets, while the tracker RPC applies water deltas once across devices. Nutrition assignments follow commit order. A failed queue head remains visible and blocks later writes until it succeeds; retries use capped exponential backoff. Cross-tab Web Locks and an IndexedDB lease prevent overlapping flushes. Keep receipt rows while offline retries remain possible.
+Each local record and queue entry commits in one IndexedDB transaction, without a network or auth wait. Sub-10ms completion is a performance target, dependent on device/storage contention; it is not a browser timing guarantee. Immutable queue entries preserve order within the same record stream. Stable mutation IDs prevent duplicate sets, while the tracker RPC applies water deltas once across devices. Nutrition assignments follow commit order. A failed mutation waits with capped exponential backoff; unrelated records can continue while a dependent record stays behind its predecessor. The durable outbox retains synced, conflict, and permanent-failure records for diagnostics. Cross-tab Web Locks and an IndexedDB lease prevent overlapping flushes. Keep server receipt rows while offline retries remain possible.
 
 Verification:
 

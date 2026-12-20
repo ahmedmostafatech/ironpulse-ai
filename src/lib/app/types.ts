@@ -27,6 +27,11 @@ export interface ProfileRecord {
   id: string;
   profile: AppProfile;
   dirty: boolean;
+  /** Canonical Phase 2A revision; null is an explicitly observed uninitialized profile. */
+  canonical_revision?: number | null;
+  canonical_display_name?: boolean;
+  /** Legacy value retained so the older snapshot writer cannot write the canonical name. */
+  legacy_display_name?: string;
 }
 
 export interface ReadinessRecord {

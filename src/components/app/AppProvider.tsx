@@ -4,8 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
 import { db, type WorkoutPlanRecord } from "@/lib/offline/db";
-import { setOfflineOwner } from "@/lib/offline/sync";
+import { scheduleSyncAttempt, setOfflineOwner } from "@/lib/offline/sync";
+import { persistProfileUpdate } from "@/lib/offline/profile-outbox";
 import { defaultProfile, type AppProfile, type Language } from "@/lib/app/types";
+import { revisionSchema } from "@/core/contracts";
+import { userProfileSchema } from "@/domains/profile";
 import { applyDisplayPreferences, displayDefaults, publicPreferences, type DisplayPreferences } from "@/lib/app/display-preferences";
 import { AppShell } from "./AppShell";
 import { PwaRegister } from "@/components/pwa-register";
@@ -67,6 +70,26 @@ function cleanProfile(value: unknown, fallback: AppProfile, id: string): AppProf
 
 function displayOf(value: AppProfile): DisplayPreferences {
   return { language: value.language, theme: value.theme, senior_mode: value.senior_mode };
+}
+
+async function readCanonicalDisplayName(ownerId: string): Promise<{ revision: number | null; displayName: string | null } | null> {
+  try {
+    const response = await fetch("/api/commands/profile", {
+      credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return null;
+    const value: unknown = await response.json();
+    if (!isObject(value) || value.ok !== true || !isObject(value.value)) return null;
+    const rawProfile = value.value.profile;
+    const rawRevision = value.value.revision;
+    const revision = rawRevision === null ? null : revisionSchema.safeParse(rawRevision).data;
+    if (rawRevision !== null && revision === undefined) return null;
+    if (rawProfile === null) return revision === null ? { revision: null, displayName: null } : null;
+    const parsed = userProfileSchema.safeParse(rawProfile);
+    if (!parsed.success || parsed.data.userId !== ownerId || parsed.data.revision !== revision) return null;
+    const field = parsed.data.personal.displayName;
+    return { revision, displayName: field.status === "known" ? field.value : null };
+  } catch { return null; }
 }
 
 function assertPatch(patch: Partial<AppProfile>, id: string | null) {
@@ -138,10 +161,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!active()) continue;
           if (sessionError || data.session?.user.id !== id) { setProfileSyncState("pending"); continue; }
           const snapshot = cleanProfile(local.profile, { ...defaultProfile, user_id: id }, id);
+          const legacyName = local.canonical_display_name
+            ? local.legacy_display_name ?? snapshot.display_name
+            : snapshot.display_name;
           const { error } = await client.from("profiles").upsert({
-            user_id: id, display_name: snapshot.display_name,
+            user_id: id, display_name: legacyName,
             preferred_language: snapshot.language, high_contrast: snapshot.senior_mode,
-            preferences: snapshot,
+            preferences: { ...snapshot, display_name: legacyName },
           }, { onConflict: "user_id" }).abortSignal(AbortSignal.timeout(15_000));
           if (!active()) continue;
           if (error) { setProfileSyncState("error"); continue; }
@@ -202,32 +228,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!navigator.onLine) { setProfileReady(true); return; }
       try {
         const client = createClient();
-        const [remote, plans, trackers, logs] = await Promise.all([
+        const [remote, plans, trackers, logs, canonical] = await Promise.all([
           client.from("profiles").select("user_id,preferences,display_name,preferred_language,high_contrast").eq("user_id", id).abortSignal(AbortSignal.timeout(15_000)).maybeSingle(),
           client.from("workout_plans").select("*").eq("user_id", id).eq("status", "active").order("created_at", { ascending: false }).limit(1).abortSignal(AbortSignal.timeout(15_000)),
           client.from("daily_trackers").select("*").eq("user_id", id).order("tracked_on", { ascending: false }).limit(7).abortSignal(AbortSignal.timeout(15_000)),
           client.from("workout_logs").select("*").eq("user_id", id).order("performed_at", { ascending: false }).limit(500).abortSignal(AbortSignal.timeout(15_000)),
+          readCanonicalDisplayName(id),
         ]);
         if (!active()) return;
-        if (!remote.error && remote.data?.user_id === id) {
-          const row = remote.data;
+        const hasLegacyProfile = !remote.error && remote.data?.user_id === id;
+        let value = base;
+        let legacyDisplayName = base.display_name;
+        if (hasLegacyProfile) {
+          const row = remote.data!;
           const preferences = isObject(row.preferences) ? row.preferences : {};
-          const value = cleanProfile({
+          value = cleanProfile({
             ...preferences,
             display_name: typeof row.display_name === "string" ? row.display_name : base.display_name,
             senior_mode: typeof row.high_contrast === "boolean" ? row.high_contrast : preferences.senior_mode,
           }, base, id);
-          const applied = await db.transaction("rw", db.profiles, async () => {
+          legacyDisplayName = typeof row.display_name === "string" ? row.display_name
+            : typeof preferences.display_name === "string" ? preferences.display_name : base.display_name;
+        }
+        if (canonical?.displayName) value = { ...value, display_name: canonical.displayName };
+        if (hasLegacyProfile || canonical !== null) {
+          const applied = await db.transaction("rw", db.profiles, db.sync_queue, async () => {
             const latest = await db.profiles.get(id);
+            const queuedCommands = await db.sync_queue.where("owner_user_id").equals(id)
+              .filter(item => item.kind === "profile_command" && (item.status === "pending" || item.status === "in_flight"
+                || item.status === "retry_wait" || item.status === "conflict" || item.status === "permanent_failure"))
+              .toArray();
             // The comparison and write share a transaction, so hydration cannot replace
             // an edit committed while any network request was in flight.
-            if (!active() || editVersion.current !== initialEdit || latest?.dirty
+            if (!active() || editVersion.current !== initialEdit || !latest?.profile || latest.dirty
               || JSON.stringify(latest?.profile) !== baseline) return false;
-            await db.profiles.put({ id, profile: value, dirty: false });
+            const preserveLocalName = queuedCommands.length > 0 || (latest.canonical_display_name && canonical === null);
+            const hydrated = preserveLocalName ? { ...value, display_name: latest.profile.display_name } : value;
+            await db.profiles.put({
+              ...latest,
+              id,
+              profile: hydrated,
+              dirty: false,
+              ...(canonical !== null ? { canonical_revision: canonical.revision } : {}),
+              ...(canonical?.displayName || latest.canonical_display_name || queuedCommands.length ? {
+                canonical_display_name: true,
+                legacy_display_name: latest.legacy_display_name ?? legacyDisplayName,
+              } : {}),
+            });
             return true;
           });
           if (!active()) return;
-          if (applied && editVersion.current === initialEdit) publishProfile(value);
+          if (applied && editVersion.current === initialEdit) {
+            const local = await db.profiles.get(id);
+            if (local?.profile?.user_id === id) publishProfile(local.profile);
+          }
         }
         await db.transaction("rw", db.active_plan, db.workout_plans, db.daily_trackers, db.workout_logs, async () => {
           if (!active()) return;
@@ -291,16 +345,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       unsubscribe = () => data.subscription.unsubscribe();
     } catch { setReady(true); setProfileReady(true); }
-    const reconnect = () => { void syncProfile(); };
+    const refreshCommandState = async () => {
+      const id = owner.current;
+      if (!id) return;
+      const records = await db.sync_queue.where("owner_user_id").equals(id)
+        .filter(item => item.kind === "profile_command").toArray();
+      if (disposed || owner.current !== id) return;
+      if (records.some(item => item.status === "conflict" || item.status === "permanent_failure")) {
+        setProfileSyncState("error");
+      } else if (records.some(item => item.status === "pending" || item.status === "in_flight" || item.status === "retry_wait")) {
+        setProfileSyncState(navigator.onLine ? "pending" : "offline");
+      } else if (!records.length || records.some(item => item.status === "synced")) {
+        const stored = await db.profiles.get(id);
+        if (!disposed && owner.current === id && !stored?.dirty) setProfileSyncState("idle");
+      }
+    };
+    const reconnect = () => { void syncProfile(); void refreshCommandState(); };
     const offline = () => { if (owner.current) setProfileSyncState("offline"); };
+    const syncChanged = () => { void refreshCommandState(); };
     window.addEventListener("online", reconnect);
     window.addEventListener("offline", offline);
     window.addEventListener("focus", reconnect);
+    window.addEventListener("ironpulse:sync-state", syncChanged);
     const retry = window.setInterval(reconnect, 30_000);
     return () => {
       disposed = true; mounted.current = false; generation.current++;
       unsubscribe?.(); window.removeEventListener("online", reconnect);
-      window.removeEventListener("offline", offline); window.removeEventListener("focus", reconnect); window.clearInterval(retry);
+      window.removeEventListener("offline", offline); window.removeEventListener("focus", reconnect);
+      window.removeEventListener("ironpulse:sync-state", syncChanged); window.clearInterval(retry);
     };
   }, [publishDisplay, publishProfile, syncProfile]);
 
@@ -316,6 +388,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const active = () => mounted.current && owner.current === id && generation.current === version;
+    if (Object.hasOwn(patch, "display_name")) {
+      try {
+        const fallback = currentProfile.current?.user_id === id ? currentProfile.current
+          : { ...defaultProfile, ...currentDisplay.current, user_id: id };
+        const committed = await persistProfileUpdate(
+          id,
+          fallback,
+          previous => cleanProfile({ ...previous, ...patch }, previous, id),
+          (previous, next) => Object.keys(patch).some(key => key !== "display_name"
+            && JSON.stringify(previous[key as keyof AppProfile]) !== JSON.stringify(next[key as keyof AppProfile])),
+        );
+        if (!active()) throw new Error("The signed-in account changed. Try again.");
+        if (edit === editVersion.current) publishProfile(committed.record.profile);
+        if (committed.queuedCommand) {
+          setProfileSyncState(navigator.onLine ? "pending" : "offline");
+          scheduleSyncAttempt();
+        }
+        if (committed.record.dirty) void syncProfile();
+        return;
+      } catch (error) {
+        if (active() && edit === editVersion.current) {
+          try {
+            const latest = await db.profiles.get(id);
+            if (active() && latest?.profile?.user_id === id) publishProfile(cleanProfile(latest.profile, defaultProfile, id));
+          } catch { /* Preserve the last readable state if storage itself is unavailable. */ }
+        }
+        throw error;
+      }
+    }
     try {
       const { value, dirty } = await db.transaction("rw", db.profiles, async () => {
         if (!active()) throw new Error("The signed-in account changed. Try again.");
