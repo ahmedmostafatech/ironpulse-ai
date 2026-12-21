@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { defaultPlanValidationPolicy, findExerciseSubstitutions, validateTrainingPlan, type ExerciseSubstitutionResult, type TrainingUserContext } from "@/domains/training";
+import { trainingContextFromLegacyAppProfile, trainingContextFromPlanInput, trainingContextFromStoredPlan, trainingPlanFromEditable } from "@/application/training/adapters";
 import type { PlanInput } from "@/app/api/ai/_lib/schemas";
 import type { AppProfile } from "./types";
-import { catalog, catalogExercise, eligibleForProfile, startingLoad } from "./plan-generation";
+import { catalog, catalogExercise, startingLoad, trainingCatalog } from "./plan-generation";
 
 // Preserve citations, coaching notes and other metadata that the editor does not modify.
 const exerciseSchema = z.object({
@@ -37,16 +39,42 @@ export type PlannedExercise = z.infer<typeof exerciseSchema>;
 export function planPreferences(profile: AppProfile): PlanInput {
   const { age, height_cm, weight_kg, goal, family_role, injuries, medical_notes, days_per_week, language } = profile;
   return {
-    metrics: { age, height_cm, weight_kg, experience: "beginner", sex: "unspecified" },
-    goal, family_role, injuries, medical_notes, days_per_week, language, session_minutes: 45, equipment: [],
+    metrics: { age, height_cm, weight_kg, sex: "unspecified" },
+    goal, family_role, injuries, medical_notes, days_per_week, language,
   };
 }
 
-export function editorLimits(input: PlanInput) {
-  const youth = input.family_role === "youth" || input.metrics.age < 18;
+export function planContext(plan: unknown, explicitInput?: PlanInput, legacyProfile?: AppProfile): TrainingUserContext {
+  const stored = trainingContextFromStoredPlan(plan);
+  const hasStoredContext = !!plan && typeof plan === "object" && !Array.isArray(plan)
+    && !!(plan as Record<string, unknown>).profile && typeof (plan as Record<string, unknown>).profile === "object"
+    && !!((plan as { profile?: Record<string, unknown> }).profile?.training_context);
+  if (hasStoredContext) return stored;
+  if (explicitInput) return trainingContextFromPlanInput(explicitInput);
+  return legacyProfile ? trainingContextFromLegacyAppProfile(legacyProfile) : stored;
+}
+
+export function editorLimits(context: TrainingUserContext) {
+  const age = context.age.status === "known" ? context.age.value.years : null;
+  const role = context.familyRole.status === "known" ? context.familyRole.value : null;
+  const experience = context.experience.status === "known" ? context.experience.value : null;
+  const hasHighBloodPressure = context.constraints.status === "known" && context.constraints.value.some(constraint =>
+    constraint.status !== "resolved" && constraint.kind === "health_restriction"
+    && constraint.code?.trim().toLowerCase().replace(/[\s-]+/g, "_") === "high_blood_pressure");
+  const youth = role === "youth" || (age !== null && age < 18);
+  const senior = role === "senior" || (age !== null && age >= 65);
   return {
-    youth, maxWeight: youth ? 0 : 500, maxReps: youth ? 15 : 50,
-    maxSets: youth || input.family_role === "senior" || input.metrics.age >= 65 || input.injuries.includes("high_blood_pressure") ? 3 : 8,
+    youth,
+    minReps: youth ? defaultPlanValidationPolicy.youth.minRepetitions
+      : senior ? defaultPlanValidationPolicy.senior.minRepetitions
+        : experience === "beginner" ? defaultPlanValidationPolicy.experience.beginnerMinRepetitions
+          : defaultPlanValidationPolicy.repetitions.min,
+    maxWeight: youth ? 0 : 500,
+    maxReps: youth ? defaultPlanValidationPolicy.youth.maxRepetitions : defaultPlanValidationPolicy.repetitions.max,
+    maxSets: hasHighBloodPressure ? defaultPlanValidationPolicy.highBloodPressure.maxSetsPerExercise
+      : youth ? defaultPlanValidationPolicy.youth.maxSetsPerExercise
+      : senior ? defaultPlanValidationPolicy.senior.maxSetsPerExercise
+        : defaultPlanValidationPolicy.sets.max,
   };
 }
 
@@ -54,22 +82,32 @@ export function exerciseDetails(exercise: PlannedExercise) {
   return catalogExercise({ slug: exercise.exercise_slug ?? exercise.exercise_id, name_en: exercise.name_en });
 }
 
-export function eligibleCatalog(input: PlanInput) {
-  return catalog.filter((entry) => eligibleForProfile(input, entry));
+export function alternatives(context: TrainingUserContext, day: readonly PlannedExercise[], current: PlannedExercise): ExerciseSubstitutionResult {
+  const original = exerciseDetails(current);
+  const alreadyUsed = day.filter(entry => entry !== current).flatMap(entry => {
+    const details = exerciseDetails(entry);
+    return [details?.slug ?? entry.exercise_slug ?? entry.exercise_id];
+  });
+  return original
+    ? findExerciseSubstitutions(original.slug, trainingCatalog, context, { excludeExerciseIds: alreadyUsed })
+    : { recommended: [], requiresReview: [], excludedIneligibleCount: 0, reasonCodes: ["original_not_found"] };
 }
 
-export function alternatives(eligible: typeof catalog, day: PlannedExercise[], current: PlannedExercise) {
-  const primary = current.primary_muscle ?? exerciseDetails(current)?.primary_muscle ?? current.target_muscles?.[0];
-  const used = new Set(day.map((entry) => exerciseDetails(entry)?.slug ?? entry.exercise_id));
-  return eligible.filter((entry) => entry.primary_muscle.toLowerCase() === primary?.toLowerCase() && !used.has(entry.slug));
+export function catalogEntry(slug: string) {
+  return catalog.find(entry => entry.slug === slug);
 }
 
-export function swapExercise(input: PlanInput, original: PlannedExercise, replacement: typeof catalog[number]): PlannedExercise {
-  const load = startingLoad(input, replacement);
+export function validateEditablePlan(plan: EditablePlan, context: TrainingUserContext) {
+  return validateTrainingPlan(trainingPlanFromEditable(plan), trainingCatalog, context);
+}
+
+export function swapExercise(input: PlanInput, context: TrainingUserContext, original: PlannedExercise, replacement: typeof catalog[number]): PlannedExercise {
+  const load = startingLoad(input, replacement, context);
   const sameUnit = (original.rep_unit ?? "repetitions") === load.rep_unit;
-  const timed = load.rep_unit === "seconds" && input.family_role !== "youth";
+  const role = context.familyRole.status === "known" ? context.familyRole.value : input.family_role;
+  const timed = load.rep_unit === "seconds" && role !== "youth";
   return {
-    ...load, exercise_id: replacement.slug, name_en: replacement.name_en, name_ar: replacement.name_ar,
+    ...load, exercise_id: replacement.slug, exercise_slug: replacement.slug, name_en: replacement.name_en, name_ar: replacement.name_ar,
     primary_muscle: replacement.primary_muscle, target_muscles: [replacement.primary_muscle, ...replacement.secondary_muscles],
     contraindications: replacement.contraindications, notes: "",
     sets: original.sets, rest_seconds: original.rest_seconds,

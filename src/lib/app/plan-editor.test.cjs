@@ -2,11 +2,20 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 require("tsx/cjs");
 const { defaultProfile } = require("./types.ts");
+const { trainingContextFromLegacyAppProfile, trainingContextFromPlanInput } = require("../../application/training/adapters.ts");
+const { catalog, startingLoad } = require("./plan-generation.ts");
 const {
-  alternatives, draftResponse, editablePlan, editorLimits, eligibleCatalog, planPreferences, swapExercise,
+  alternatives, draftResponse, editablePlan, editorLimits, planPreferences, swapExercise,
 } = require("./plan-editor.ts");
 
-const preferences = planPreferences(defaultProfile);
+const rawPreferences = planPreferences(defaultProfile);
+const equipment = [...new Set(catalog.flatMap((item) => item.equipment).filter((item) => item.toLowerCase() !== "unspecified"))];
+const preferences = {
+  ...rawPreferences,
+  metrics: { ...rawPreferences.metrics, experience: "beginner" },
+  equipment,
+};
+const context = (input = preferences) => trainingContextFromPlanInput(input);
 const exercise = {
   exercise_id: "33333333-3333-4333-8333-333333333333",
   exercise_slug: "neutral-grip-dumbbell-press", name_en: "Neutral-Grip Dumbbell Bench Press",
@@ -27,19 +36,23 @@ test("the editor accepts unsaved drafts and preserves existing plan metadata", (
   }
 });
 
-test("swaps use the same primary muscle, exclude other exercises that day, and respect injuries", () => {
+test("swaps use shared eligibility, exclude other exercises that day, and separate review candidates", () => {
   const day = [exercise, { ...exercise, exercise_slug: "machine-chest-press" }];
-  const healthy = alternatives(eligibleCatalog(preferences), day, exercise);
-  assert.ok(healthy.some((item) => item.slug === "push-up"));
-  const restricted = alternatives(eligibleCatalog({ ...preferences, injuries: ["wrist_pain"] }), day, exercise);
-  assert.ok(restricted.length > 0 && restricted.length < healthy.length);
-  assert.ok(restricted.every((item) => item.primary_muscle === "Chest" && !item.contraindications.includes("wrist_pain")));
-  assert.ok(restricted.every((item) => day.every((entry) => entry.exercise_slug !== item.slug)));
+  const healthy = alternatives(context(), day, exercise);
+  assert.ok(healthy.recommended.some((item) => item.factors.samePrimaryMuscle === true));
+  assert.ok(healthy.recommended.every((item) => day.every((entry) => entry.exercise_slug !== item.exercise.slug)));
+  assert.ok(healthy.recommended.every((item) => item.eligibility.decision === "eligible"));
+  assert.ok(healthy.requiresReview.every((item) => item.eligibility.decision === "needs_review"));
+
+  const restricted = alternatives(context({ ...preferences, injuries: ["wrist_pain"] }), day, exercise);
+  assert.ok(restricted.requiresReview.length > 0);
+  assert.ok([...restricted.recommended, ...restricted.requiresReview].every((item) =>
+    day.every((entry) => entry.exercise_slug !== item.exercise.slug)));
 });
 
 test("substitution replaces stale instructions and calculates a new starting load", () => {
-  const options = alternatives(eligibleCatalog(preferences), [exercise], exercise);
-  const replacement = swapExercise(preferences, exercise, options.find((item) => item.slug === "push-up"));
+  const options = alternatives(context(), [exercise], exercise);
+  const replacement = swapExercise(preferences, context(), exercise, catalog.find((item) => item.slug === "push-up"));
   assert.equal(replacement.exercise_slug, "push-up");
   assert.equal(replacement.starting_weight_kg, 0);
   assert.equal(replacement.load_status, "bodyweight_only");
@@ -47,14 +60,37 @@ test("substitution replaces stale instructions and calculates a new starting loa
   assert.equal(replacement.notes, "");
 });
 
+test("replacement loads follow the same stored context used for validation", () => {
+  const seniorInput = {
+    ...preferences,
+    metrics: { ...preferences.metrics, age: 65 },
+    family_role: "senior",
+  };
+  const seniorContext = context(seniorInput);
+  const replacementExercise = catalog.find((item) => item.slug === "barbell-bench-press");
+  const replacement = swapExercise(preferences, seniorContext, exercise, replacementExercise);
+  const expected = startingLoad(seniorInput, replacementExercise);
+  const currentProfileLoad = startingLoad(preferences, replacementExercise);
+  assert.equal(replacement.starting_weight_kg, expected.starting_weight_kg);
+  assert.equal(replacement.load_status, expected.load_status);
+  assert.notEqual(replacement.starting_weight_kg, currentProfileLoad.starting_weight_kg);
+
+  const unconfirmedContext = trainingContextFromLegacyAppProfile({ ...defaultProfile, age: 65, family_role: "senior" });
+  const unconfirmedSwap = swapExercise(preferences, unconfirmedContext, exercise, replacementExercise);
+  assert.equal(unconfirmedSwap.starting_weight_kg, 0);
+  assert.equal(unconfirmedSwap.load_status, "requires_calibration");
+
+  const unknownContext = trainingContextFromPlanInput(preferences, {
+    experience: false, injuries: false, medicalNotes: false,
+  });
+  const unknownLoad = startingLoad(preferences, replacementExercise, unknownContext);
+  assert.equal(unknownLoad.starting_weight_kg, 0);
+  assert.equal(unknownLoad.load_status, "requires_calibration");
+});
+
 test("youth, senior and high blood pressure limits apply during editing", () => {
-  const youth = planPreferences({ ...defaultProfile, age: 14, family_role: "youth" });
-  assert.deepEqual(editorLimits(youth), { youth: true, maxWeight: 0, maxReps: 15, maxSets: 3 });
-  const youthExercises = eligibleCatalog(youth);
-  assert.ok(youthExercises.length > 0 && youthExercises.every((item) =>
-    item.load_unit === "added_kg" && item.bodyweight_multiplier_male === 0 && item.bodyweight_multiplier_female === 0));
-  assert.equal(editorLimits(planPreferences({ ...defaultProfile, age: 65 })).maxSets, 3);
-  const restricted = { ...preferences, injuries: ["high_blood_pressure"] };
-  assert.equal(editorLimits(restricted).maxSets, 3);
-  assert.ok(eligibleCatalog(restricted).every((item) => item.rep_unit !== "seconds"));
+  const youth = context({ ...preferences, metrics: { ...preferences.metrics, age: 14 }, family_role: "youth" });
+  assert.deepEqual(editorLimits(youth), { youth: true, minReps: 6, maxWeight: 0, maxReps: 15, maxSets: 3 });
+  assert.equal(editorLimits(context({ ...preferences, metrics: { ...preferences.metrics, age: 65 } })).maxSets, 3);
+  assert.equal(editorLimits(context({ ...preferences, injuries: ["high_blood_pressure"] })).maxSets, 3);
 });

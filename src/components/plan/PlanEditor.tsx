@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Check, Repeat2, ShieldCheck } from "lucide-react";
 import { useApp } from "@/components/app/AppProvider";
 import type { WorkoutPlanRecord } from "@/lib/offline/db";
-import { alternatives, editablePlan, editorLimits, eligibleCatalog, exerciseDetails, planPreferences, swapExercise } from "@/lib/app/plan-editor";
+import { alternatives, catalogEntry, editablePlan, editorLimits, exerciseDetails, planContext, planPreferences, swapExercise, validateEditablePlan } from "@/lib/app/plan-editor";
 import { savePlan } from "@/lib/app/save-plan";
 import { muscleNames } from "@/lib/offline/exercise-labels";
 import styles from "./plan.module.css";
@@ -25,17 +25,21 @@ export default function PlanEditor({ record, onCancel, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
-  const preferences = useMemo(() => profile && planPreferences(profile), [profile]);
-  const eligible = useMemo(() => preferences ? eligibleCatalog(preferences) : [], [preferences]);
   const initial = record.status === "draft";
+  const preferences = useMemo(() => profile && planPreferences(profile), [profile]);
+  const context = useMemo(() => planContext(record.plan,
+    initial && profile ? planPreferences(profile) : undefined,
+    !initial ? profile ?? undefined : undefined), [record.plan, initial, profile]);
+  const reviewCount = useMemo(() => draft
+    ? validateEditablePlan(draft, context).issues.filter((issue) => issue.severity === "review").length
+    : 0, [draft, context]);
+  const limits = useMemo(() => editorLimits(context), [context]);
   useEffect(() => { heading.current?.focus(); }, []);
 
   if (!draft || !preferences || !userId || userId !== record.owner_user_id) {
     return <div><p role="alert">{t("This plan could not be opened.", "مش قادرين نفتح الخطة دي.")}</p>
       <button className="button button-secondary" onClick={onCancel}>{t("Back", "رجوع")}</button></div>;
   }
-  const limits = editorLimits(preferences);
-
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !draft) return;
@@ -63,9 +67,14 @@ export default function PlanEditor({ record, onCancel, onSaved }: Props) {
         }
       }
     }
+    const validation = validateEditablePlan(plan, context);
+    if (!validation.canSave) {
+      setError(t("This plan has changes that need correction before saving.", "في تعديلات محتاجة تتصلح قبل حفظ الخطة."));
+      return;
+    }
     setBusy(true);
     try {
-      await savePlan(record, plan);
+      await savePlan(record, plan, context);
       await onSaved();
     } catch {
       setError(t("Saving did not finish. Check your connection and retry.", "الحفظ مكملش. اتأكد من النت وجرب تاني."));
@@ -87,7 +96,12 @@ export default function PlanEditor({ record, onCancel, onSaved }: Props) {
         <h3><span>{t("Day", "اليوم")} {day.day}</span><bdi>{plainText(day.name)}</bdi></h3>
         {day.exercises.map((exercise, index) => {
           const key = `${day.day}.${index}`;
-          const options = alternatives(eligible, day.exercises, exercise);
+          const suggestions = alternatives(context, day.exercises, exercise);
+          const options = suggestions.recommended
+            .map((candidate) => catalogEntry(candidate.exercise.slug))
+            .filter((entry): entry is NonNullable<typeof entry> => !!entry);
+          const reviewOptions = suggestions.requiresReview
+            .map((candidate) => candidate.exercise);
           const details = exerciseDetails(exercise);
           const timed = exercise.rep_unit === "seconds";
           const weightLabel = exercise.load_unit === "per_hand_kg" ? t("Each hand", "كل إيد")
@@ -97,18 +111,21 @@ export default function PlanEditor({ record, onCancel, onSaved }: Props) {
             <div className={styles.row}>
               <strong lang="en" dir="ltr">{exercise.name_en}</strong>
               {details && <span>{t(details.primary_muscle, muscleNames[details.primary_muscle])}</span>}
-              {options.length ? <label className={styles.swap}>
+              {options.length || reviewOptions.length ? <label className={styles.swap}>
                 <Repeat2 size={16} aria-hidden="true" />{t("Swap exercise", "بدل التمرين")}
                 <select value="" aria-label={`${t("Swap exercise", "بدل التمرين")} ${exercise.name_en}`} dir="ltr"
                   onChange={(event) => {
                     const next = options.find((item) => item.slug === event.target.value);
                     if (!next) return;
                     const updated = structuredClone(draft);
-                    updated.days[dayIndex].exercises[index] = swapExercise(preferences, exercise, next);
+                    updated.days[dayIndex].exercises[index] = swapExercise(preferences, context, exercise, next);
                     setDraft(updated);
                   }}>
                   <option value="" disabled>{t("Same muscle alternatives", "بدائل لنفس العضلة")}</option>
                   {options.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name_en}</option>)}
+                  {reviewOptions.length > 0 && <optgroup label={t("Needs review", "محتاجة مراجعة")}>
+                    {reviewOptions.map((entry) => <option key={entry.slug} value={entry.slug} disabled>{entry.name.en}</option>)}
+                  </optgroup>}
                 </select>
               </label> : <small>{t("No suitable swap", "مفيش بديل مناسب")}</small>}
             </div>
@@ -120,10 +137,10 @@ export default function PlanEditor({ record, onCancel, onSaved }: Props) {
                 <input className="field mono" type="number" name={`${key}.sets`} defaultValue={exercise.sets} min={1} max={limits.maxSets} inputMode="numeric" required />
               </label>
               <label>{timed ? t("Min seconds", "ثواني من") : t("Min reps", "تكرار من")}
-                <input key={`min-${timed}`} className="field mono" type="number" name={`${key}.reps_min`} defaultValue={exercise.reps_min} min={6} max={limits.maxReps} inputMode="numeric" required />
+              <input key={`min-${timed}`} className="field mono" type="number" name={`${key}.reps_min`} defaultValue={exercise.reps_min} min={limits.minReps} max={limits.maxReps} inputMode="numeric" required />
               </label>
               <label>{timed ? t("Max seconds", "ثواني لحد") : t("Max reps", "تكرار لحد")}
-                <input key={`max-${timed}`} className="field mono" type="number" name={`${key}.reps_max`} defaultValue={exercise.reps_max} min={6} max={limits.maxReps} inputMode="numeric" required />
+                <input key={`max-${timed}`} className="field mono" type="number" name={`${key}.reps_max`} defaultValue={exercise.reps_max} min={limits.minReps} max={limits.maxReps} inputMode="numeric" required />
               </label>
               <label>{weightLabel} <bdi dir="ltr">kg</bdi>
                 <input key={exercise.exercise_id} className="field mono" type="number" name={`${key}.starting_weight_kg`} defaultValue={limits.youth ? 0 : exercise.starting_weight_kg} min={0} max={limits.maxWeight} step="0.25" inputMode="decimal" disabled={limits.youth} required />
@@ -133,6 +150,10 @@ export default function PlanEditor({ record, onCancel, onSaved }: Props) {
         })}
       </section>)}
     </fieldset>
+    {reviewCount > 0 && <p role="status" className={styles.tip}>{t(
+      `${reviewCount} plan item(s) need review because some profile or catalog details are missing.`,
+      `${reviewCount} عنصر في الخطة محتاج مراجعة بسبب نقص بعض بيانات الملف أو التمرين.`,
+    )}</p>}
     {draft.nutrition && <div className={styles.nutrition}>
       {draft.nutrition.calories != null && <strong>{draft.nutrition.calories} {t("kcal / day", "سعر حراري في اليوم")}</strong>}
       {draft.nutrition.protein_g != null && <strong>{draft.nutrition.protein_g} {t("g protein", "جم بروتين")}</strong>}

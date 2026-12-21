@@ -1,12 +1,15 @@
 import { db, type WorkoutPlanRecord } from "@/lib/offline/db";
 import { getOfflineOwner } from "@/lib/offline/sync-engine";
 import { createClient } from "@/lib/supabase/browser";
-import { editablePlan, type EditablePlan } from "./plan-editor";
+import { editablePlan, planContext, type EditablePlan, validateEditablePlan } from "./plan-editor";
+import type { TrainingUserContext } from "@/domains/training";
 
-export async function savePlan(record: WorkoutPlanRecord, edits: EditablePlan) {
+export async function savePlan(record: WorkoutPlanRecord, edits: EditablePlan, context?: TrainingUserContext) {
   const owner = record.owner_user_id;
   if (!owner || getOfflineOwner() !== owner || !navigator.onLine) throw new Error("Account unavailable");
   const plan = editablePlan.parse(edits);
+  const validation = validateEditablePlan(plan, context ?? planContext(record.plan));
+  if (!validation.canSave) throw new Error("Training plan does not pass deterministic validation");
   const client = createClient();
   const exercises = plan.days.flatMap((day) => day.exercises);
   const swaps = exercises.filter((entry) => entry.exercise_id === entry.exercise_slug);

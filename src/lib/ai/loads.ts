@@ -1,4 +1,6 @@
 import type { Exercise, UserProfile } from "./schemas";
+import { evaluateExerciseEligibility, type TrainingUserContext } from "@/domains/training";
+import { trainingContextFromAiProfile, trainingExerciseFromCatalog } from "@/application/training/adapters";
 
 export interface StartingLoad {
   starting_weight_kg: number;
@@ -35,15 +37,43 @@ export function estimateStartingLoad(profile: UserProfile, exercise: Exercise): 
   return { ...base, starting_weight_kg: Number(rounded.toFixed(3)), load_status: rounded > 0 ? "heuristic_estimate" : "requires_calibration" };
 }
 
+export function userProfileForTrainingContext(profile: UserProfile, context: TrainingUserContext): {
+  profile: UserProfile;
+  requiresCalibration: boolean;
+} {
+  const age = context.age.status === "known" ? context.age : null;
+  const role = context.familyRole.status === "known" ? context.familyRole : null;
+  const experience = context.experience.status === "known" ? context.experience : null;
+  const constraints = context.constraints.status === "known" ? context.constraints : null;
+  const activeConstraints = constraints?.value.filter(item => item.status !== "resolved") ?? [];
+  return {
+    profile: {
+      ...profile,
+      age: age?.value.years ?? profile.age,
+      family_role: role?.value ?? profile.family_role,
+      experience: experience?.value === "beginner" ? "beginner" : experience ? "intermediate" : profile.experience,
+      injuries: constraints ? [] : profile.injuries,
+      conditions: constraints ? activeConstraints.map(item => item.code ?? item.description) : profile.conditions,
+    },
+    requiresCalibration: [age, role, experience, constraints].some(field =>
+      field === null || field.provenance.source !== "user_reported"),
+  };
+}
+
+/** Uses the same saved context as eligibility, requiring calibration for unknown or legacy facts. */
+export function estimateStartingLoadForContext(profile: UserProfile, exercise: Exercise, context: TrainingUserContext): StartingLoad {
+  const contextual = userProfileForTrainingContext(profile, context);
+  const load = estimateStartingLoad(contextual.profile, exercise);
+  return contextual.requiresCalibration
+    ? { ...load, starting_weight_kg: 0, load_status: "requires_calibration" }
+    : load;
+}
+
 export function isEligibleExercise(profile: UserProfile, exercise: Exercise): boolean {
-  if (exercise.contraindications.some((tag) => profile.injuries.includes(tag))) return false;
-  if (profile.experience === "beginner" && exercise.difficulty === "advanced") return false;
-  if (profile.family_role === "youth") {
-    return exercise.load_review_status !== "requires_calibration"
-      && exercise.difficulty === "beginner" && exercise.load_unit === "added_kg"
-      && exercise.bodyweight_multiplier_male === 0 && exercise.bodyweight_multiplier_female === 0;
-  }
-  return !(profile.age >= 65 || profile.family_role === "senior") || exercise.difficulty !== "advanced";
+  const normalized = trainingExerciseFromCatalog(exercise);
+  // Older AI contracts may proceed through review-needed catalog/profile metadata;
+  // only deterministic blockers reject a candidate, matching plan generation.
+  return evaluateExerciseEligibility(normalized, trainingContextFromAiProfile(profile)).decision !== "ineligible";
 }
 
 export function maximumRpe(profile: UserProfile): number {

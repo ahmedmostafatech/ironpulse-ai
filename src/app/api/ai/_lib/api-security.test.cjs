@@ -364,12 +364,13 @@ test("planner cannot persist an invented exercise", async () => {
   assert.equal(saved, false);
 });
 
-test("planner excludes a contraindicated exercise before generation", async () => {
+test("planner keeps uncertain free-text/catalog restriction matches reviewable", async () => {
   catalog = [{ id: exerciseId, name_en: "Squat", name_ar: "Squat", target_muscles: ["quads"], contraindications: ["knee_pain"], equipment: [], difficulty: "beginner" }];
   setGeminiResponse({});
   const response = await planner.POST(request({ ...validInput, injuries: ["knee pain after surgery"] }));
-  assert.equal(response.status, 422);
-  assert.equal((await response.json()).error.code, "no_suitable_exercises");
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error.code, "invalid_output");
+  assert.ok(fetchCalls.some(call => call.url.endsWith(":generateContent")));
   assert.equal(saved, false);
 });
 
@@ -395,7 +396,7 @@ test("planner calculates catalog loads and nutrition instead of trusting model e
       exercise_id: exerciseId, sets: 3, reps_min: 8, reps_max: 12, rest_seconds: 90, notes: "Steady pace",
     }] }], notes: [], source_ids: [documentId],
   });
-  const response = await planner.POST(request(validInput));
+  const response = await planner.POST(request({ ...validInput, family_role: "adult", injuries: [], medical_notes: "" }));
   assert.equal(response.status, 200);
   assert.equal(saved, false);
   const { plan: draft } = await response.json();
@@ -418,7 +419,7 @@ test("youth generation excludes external loads and omits restrictive nutrition t
       exercise_id: exerciseId, sets: 2, reps_min: 8, reps_max: 12, rest_seconds: 90, notes: "Supervised practice",
     }] }], notes: [], source_ids: [documentId],
   });
-  const response = await planner.POST(request({ ...validInput, family_role: "youth", metrics: { ...validInput.metrics, age: 14 } }));
+  const response = await planner.POST(request({ ...validInput, family_role: "youth", injuries: [], medical_notes: "", metrics: { ...validInput.metrics, age: 14 } }));
   assert.equal(response.status, 200);
   assert.equal(saved, false);
   const { plan: draft } = await response.json();

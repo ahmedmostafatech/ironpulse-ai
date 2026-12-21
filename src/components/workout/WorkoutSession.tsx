@@ -9,8 +9,10 @@ import { useApp } from "@/components/app/AppProvider";
 import { db, type WorkoutLogRecord, type WorkoutPlanRecord } from "@/lib/offline/db";
 import { getOfflineOwner, logWorkoutSet, undoWorkoutSet } from "@/lib/offline/sync";
 import { createClient } from "@/lib/supabase/browser";
-import { estimateStartingLoad, isEligibleExercise } from "@/lib/ai/loads";
+import { estimateStartingLoadForContext } from "@/lib/ai/loads";
 import type { Exercise, UserProfile } from "@/lib/ai/schemas";
+import { findExerciseSubstitutions } from "@/domains/training";
+import { trainingContextFromWorkout, trainingExerciseFromCatalog } from "@/application/training/adapters";
 import fullCatalog from "@/data/exercises-full.json";
 import { cn } from "@/lib/utils";
 import { RestTimer, type RestTimerHandle } from "./RestTimer";
@@ -37,13 +39,6 @@ interface SessionMeta { session_id: string; tracked_on: string; exercise_slot: n
 // The media importer and its verification pass validate this bundled catalog.
 const catalog = fullCatalog as unknown as Exercise[];
 const catalogBySlug = new Map(catalog.map((exercise) => [exercise.slug, exercise]));
-const injuryTags = new Set(["lower_back", "knee_pain", "shoulder_impingement", "elbow_pain", "wrist_pain", "hip_pain", "ankle_achilles", "balance_limitations"]);
-
-function eligibleAlternative(profile: UserProfile, exercise: Exercise): boolean {
-  return isEligibleExercise(profile, exercise) && !(profile.conditions.includes("high_blood_pressure")
-    && (exercise.rep_unit === "seconds" || /^(anti_|trunk_)/.test(exercise.movement_pattern)));
-}
-
 function cairoDate() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -221,12 +216,24 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
     days_per_week: profile.days_per_week ?? 3,
     experience: "beginner",
     family_role: profile.family_role ?? "adult",
-    injuries: (profile.injuries ?? []).filter((value) => injuryTags.has(value)) as UserProfile["injuries"],
-    conditions: (profile.injuries ?? []).filter((value) => !injuryTags.has(value)).concat(profile.medical_notes ? [profile.medical_notes] : []),
+    injuries: (profile.injuries ?? []).filter((value) => ["lower_back", "knee_pain", "shoulder_impingement", "elbow_pain", "wrist_pain", "hip_pain", "ankle_achilles", "balance_limitations"].includes(value)) as UserProfile["injuries"],
+    conditions: (profile.injuries ?? []).filter((value) => !["lower_back", "knee_pain", "shoulder_impingement", "elbow_pain", "wrist_pain", "hip_pain", "ankle_achilles", "balance_limitations"].includes(value)).concat(profile.medical_notes ? [profile.medical_notes] : []),
     red_flags: [], language,
   } : null, [profile, language]);
 
   const day = trainingDay(cached, dayNumber);
+  const trainingContext = useMemo(() => trainingContextFromWorkout(cached?.plan, profile), [cached, profile]);
+  const normalizedCatalog = useMemo(() => catalog.map(trainingExerciseFromCatalog), []);
+  const substitutionResults = useMemo(() => day?.exercises.map((exercise, slot) => {
+    const originalSlug = exercise.exercise_slug;
+    if (!originalSlug) return null;
+    const excluded = day.exercises.filter((_, otherSlot) => otherSlot !== slot)
+      .flatMap((other, otherSlot) => [swaps[otherSlot] ?? other.exercise_slug, other.exercise_id].filter((value): value is string => !!value));
+    return findExerciseSubstitutions(originalSlug, normalizedCatalog, trainingContext, {
+      limit: 10,
+      excludeExerciseIds: excluded,
+    });
+  }) ?? [], [day, swaps, normalizedCatalog, trainingContext]);
   const exercises = useMemo(() => day?.exercises.map((original, index) => {
     const recorded = (logs ?? []).find((log) => sessionMeta(log)?.exercise_slot === index);
     const recordedCatalog = recorded?.exercise_slug ? catalogBySlug.get(recorded.exercise_slug) : undefined;
@@ -238,18 +245,18 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
         reps_max: recordedCatalog.rep_unit === "seconds" ? 30 : 12 };
     }
     const swapped = swaps[index] ? catalogBySlug.get(swaps[index]) : undefined;
-    const originalCatalog = original.exercise_slug ? catalogBySlug.get(original.exercise_slug) : undefined;
-    if (!swapped || !safeProfile || !originalCatalog?.safe_alternatives.includes(swapped.slug) || !eligibleAlternative(safeProfile, swapped)) return original;
+    const candidate = swapped && substitutionResults[index]?.recommended.find(entry => entry.exercise.slug === swapped.slug);
+    if (!swapped || !safeProfile || !candidate) return original;
     return { ...original, exercise_id: swapped.slug, exercise_slug: swapped.slug, name_en: swapped.name_en, name_ar: swapped.name_ar,
-      ...estimateStartingLoad(safeProfile, swapped), rep_unit: swapped.rep_unit,
+      ...estimateStartingLoadForContext(safeProfile, swapped, trainingContext), rep_unit: swapped.rep_unit,
       reps_min: swapped.rep_unit === "seconds" ? 20 : 8, reps_max: swapped.rep_unit === "seconds" ? 30 : 12 };
-  }) ?? [], [day, swaps, safeProfile, logs]);
+  }) ?? [], [day, swaps, safeProfile, logs, substitutionResults]);
   const index = Math.min(activeIndex, Math.max(0, exercises.length - 1));
   const current = exercises[index];
   const details = current?.exercise_slug ? catalogBySlug.get(current.exercise_slug) : undefined;
-  const originalSlug = day?.exercises[index]?.exercise_slug;
-  const originalDetails = originalSlug ? catalogBySlug.get(originalSlug) : undefined;
-  const alternatives = safeProfile && originalDetails ? originalDetails.safe_alternatives.map((slug) => catalogBySlug.get(slug)).filter((exercise): exercise is Exercise => !!exercise && exercise.slug !== current?.exercise_slug && eligibleAlternative(safeProfile, exercise)) : [];
+  const substitutionResult = substitutionResults[index] ?? null;
+  const alternatives = (substitutionResult?.recommended ?? []).map(candidate => catalogBySlug.get(candidate.exercise.slug)).filter((exercise): exercise is Exercise => !!exercise);
+  const reviewAlternatives = substitutionResult?.requiresReview ?? [];
   const completedFor = (slot: number) => (logs ?? []).filter((log) => sessionMeta(log)?.exercise_slot === slot);
   const totalSets = exercises.reduce((total, exercise) => total + exercise.sets, 0);
   const doneSets = exercises.reduce((total, exercise, slot) => total + Math.min(exercise.sets, new Set(completedFor(slot).map((log) => log.set_number)).size), 0);
@@ -310,6 +317,6 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
     </div>
     <div className="gym-next-actions"><button type="button" className="button button-secondary" onClick={() => setActiveIndex(Math.max(0, index - 1))} disabled={index === 0}><ArrowLeft size={17} />{t("Previous exercise", "التمرين اللي فات")}</button>{index < exercises.length - 1 ? <button type="button" className="button button-primary" onClick={() => setActiveIndex(index + 1)}>{t("Next exercise", "التمرين الجاي")}<ArrowRight size={17} /></button> : finished ? <Link prefetch={false} href="/dashboard" className="button button-primary"><CheckCheck size={18} />{t("Finish · return to dashboard", "خلص وارجع لصفحتك")}</Link> : <button className="button button-primary" type="button" onClick={() => { const next = exercises.findIndex((exercise, slot) => new Set(completedFor(slot).map((log) => log.set_number)).size < exercise.sets); setActiveIndex(Math.max(0, next)); setStatus(t("Log the remaining sets to finish your session.", "سجل باقي المجموعات عشان تخلص تمرينتك.")); }}>{t("Find remaining sets", "باقي المجموعات")}<ArrowRight size={17} /></button>}</div>
     <p role="status" className="gym-feedback">{status}</p>
-    <dialog ref={swapDialog} className="gym-swap-dialog" aria-labelledby="swap-heading" onCancel={(event) => { event.preventDefault(); closeSwap(); }} onClick={(event) => { if (event.target === event.currentTarget) closeSwap(); }}><div className="gym-swap-content"><p className="eyebrow">{t("INJURY GUARDRAILS", "مراعاة الإصابات")}</p><h2 id="swap-heading">{t("Choose a comfortable alternative.", "اختار بديل مريح.")}</h2><p className="muted">{t("Filtered using your recorded restrictions. Your coach can help confirm technique and load.", "راعينا الإصابات اللي سجلتها. خلي الكابتن يراجع معاك الحركة والوزن المناسب.")}</p>{alternatives.length ? <div className="gym-swap-options">{alternatives.map((exercise) => <button type="button" className="button button-secondary" key={exercise.slug} onClick={() => { setSwaps((currentSwaps) => ({ ...currentSwaps, [index]: exercise.slug })); setStatus(t("Exercise swapped. Recheck the suggested load before logging.", "بدلنا التمرين. راجع الوزن المقترح قبل ما تسجل.")); closeSwap(); }}><Dumbbell size={19} /><span>{exercise.name_en}<small>{youth ? t("Bodyweight · supervised", "وزن الجسم · بإشراف") : t("Recalibrate before your first set", "جرب الوزن قبل أول مجموعة")}</small></span><ArrowRight size={18} /></button>)}</div> : <p>{t("No matching catalog alternative is available for these restrictions. Skip this movement and consult a qualified professional.", "مفيش بديل مناسب ليك في المكتبة. سيب الحركة دي واسأل مختص.")}</p>}<button type="button" className="button button-primary" onClick={closeSwap}>{t("Back to workout", "ارجع للتمرين")}</button></div></dialog>
+    <dialog ref={swapDialog} className="gym-swap-dialog" aria-labelledby="swap-heading" onCancel={(event) => { event.preventDefault(); closeSwap(); }} onClick={(event) => { if (event.target === event.currentTarget) closeSwap(); }}><div className="gym-swap-content"><p className="eyebrow">{t("INJURY GUARDRAILS", "مراعاة الإصابات")}</p><h2 id="swap-heading">{t("Choose a comfortable alternative.", "اختار بديل مريح.")}</h2><p className="muted">{t("Filtered using your recorded restrictions. Your coach can help confirm technique and load.", "راعينا الإصابات اللي سجلتها. خلي الكابتن يراجع معاك الحركة والوزن المناسب.")}</p>{alternatives.length ? <div className="gym-swap-options">{alternatives.map((exercise) => <button type="button" className="button button-secondary" key={exercise.slug} onClick={() => { setSwaps((currentSwaps) => ({ ...currentSwaps, [index]: exercise.slug })); setStatus(t("Exercise swapped. Recheck the suggested load before logging.", "بدلنا التمرين. راجع الوزن المقترح قبل ما تسجل.")); closeSwap(); }}><Dumbbell size={19} /><span>{exercise.name_en}<small>{youth ? t("Bodyweight · supervised", "وزن الجسم · بإشراف") : t("Recalibrate before your first set", "جرب الوزن قبل أول مجموعة")}</small></span><ArrowRight size={18} /></button>)}</div> : reviewAlternatives.length ? <p role="status">{t("Catalog alternatives exist, but missing profile or exercise details need review before they can be selected.", "في بدائل موجودة، بس محتاجة مراجعة بسبب نقص بيانات الملف أو التمرين.")}</p> : <p>{t("No matching catalog alternative is available for these restrictions. Skip this movement and consult a qualified professional.", "مفيش بديل مناسب ليك في المكتبة. سيب الحركة دي واسأل مختص.")}</p>}<button type="button" className="button button-primary" onClick={closeSwap}>{t("Back to workout", "ارجع للتمرين")}</button></div></dialog>
   </main>;
 }
