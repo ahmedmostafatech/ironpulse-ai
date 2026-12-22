@@ -2,7 +2,8 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 
-/** Trusted RAG reads and rate limiting only. User data writes use the SSR client. */
+/** Trusted server operations only: RAG, rate limits, and validated workout
+ * commits. Callers must authenticate and enforce ownership before user writes. */
 export function createAdminClient() {
   const url = process.env.SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();

@@ -2,6 +2,11 @@ import {
   applyWorkoutSessionOperation,
   createInitialWorkoutSessionState,
   validateWorkoutPrescriptionSnapshot,
+  workoutSessionStateSchema,
+  workoutPrescriptionSnapshotSchema,
+  workoutSessionOperationRecordSchema,
+  workoutStateMatchesSnapshot,
+  equalWorkoutJson,
   type WorkoutLoadUnit,
   type WorkoutPerformance,
   type WorkoutPrescriptionSnapshot,
@@ -11,7 +16,7 @@ import {
 } from "@/domains/workout-session";
 import type { WorkoutPlanRecord } from "@/lib/offline/db";
 import { db, type StoredWorkoutSessionOperationRecord, type StoredWorkoutSessionRecord } from "@/lib/offline/db";
-import { getOfflineOwner, scheduleSyncAttempt } from "@/lib/offline/sync";
+import { getOfflineOwner, getOfflineAuthGeneration, scheduleSyncAttempt } from "@/lib/offline/sync";
 import { catalogExercise } from "@/lib/app/plan-generation";
 
 export interface WorkoutSessionPlanExercise {
@@ -104,20 +109,20 @@ function storedSession(ownerUserId: string, snapshot: WorkoutPrescriptionSnapsho
     sync_state: ownerUserId ? "pending" : "local_only",
     created_at: createdAt,
     updated_at: state.updatedAt,
+    history_complete: true,
+    history_start_revision: 0,
+    history_revision: 0,
   };
 }
 
-function queued(operation: WorkoutSessionOperation, state: WorkoutSessionState, ownerUserId: string, createdAt: string) {
+function queued(operation: WorkoutSessionOperation, ownerUserId: string, createdAt: string) {
   return {
     kind: "workout_session_operation" as const,
     table: "workout_sessions" as const,
     operation: "command" as const,
     record_id: operation.sessionId,
     owner_user_id: ownerUserId,
-    // The server stores this deterministic materialized result after validating
-    // the revision. Keeping it in the command makes replay independent of the
-    // browser runtime while the operation itself remains the audit record.
-    payload: { ...operation, materializedState: state } as unknown as Record<string, unknown>,
+    payload: { ...operation } as unknown as Record<string, unknown>,
     client_mutation_id: operation.operationId,
     created_at: createdAt,
     attempts: 0,
@@ -136,6 +141,8 @@ function operationRecord(event: WorkoutSessionOperationRecord): StoredWorkoutSes
 
 export async function startWorkoutSession(plan: WorkoutPlanRecord, dayNumber: number, ownerUserId: string, sessionId = crypto.randomUUID()): Promise<StoredWorkoutSessionRecord> {
   if (!ownerUserId || getOfflineOwner() !== ownerUserId) throw new Error("The signed-in account changed.");
+  if (plan.owner_user_id !== ownerUserId) throw new Error("Workout plan is unavailable for this account.");
+  const generation = getOfflineAuthGeneration();
   const createdAt = new Date().toISOString();
   const snapshot = snapshotFromPlan(plan, dayNumber, sessionId, createdAt);
   const initial = createInitialWorkoutSessionState(snapshot);
@@ -147,6 +154,7 @@ export async function startWorkoutSession(plan: WorkoutPlanRecord, dayNumber: nu
   const created = storedSession(ownerUserId, snapshot, initial.value, createdAt);
   const event = operationRecord({ id: operation.operationId, sessionId, ownerUserId, operation, effectKey: null, inverse: null, status: "pending", undoneBy: null });
   const result = await db.transaction("rw", db.workout_sessions, db.workout_session_operations, db.sync_queue, async () => {
+    if (getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) throw new Error("The signed-in account changed.");
     const existing = await db.workout_sessions.get(sessionId);
     if (existing) {
       if (existing.owner_user_id !== ownerUserId) throw new Error("Workout session belongs to another account.");
@@ -154,7 +162,8 @@ export async function startWorkoutSession(plan: WorkoutPlanRecord, dayNumber: nu
     }
     await db.workout_sessions.add(created);
     await db.workout_session_operations.add(event);
-    await db.sync_queue.add(queued(operation, created.state, ownerUserId, createdAt));
+    await db.sync_queue.add(queued(operation, ownerUserId, createdAt));
+    if (getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) throw new Error("The signed-in account changed.");
     return created;
   });
   scheduleSyncAttempt();
@@ -179,15 +188,22 @@ type PayloadFor<T extends MutationType> =
 async function commitOperation<T extends MutationType>(sessionId: string, type: T, payload: PayloadFor<T>, targetOperationId?: string): Promise<StoredWorkoutSessionRecord> {
   const ownerUserId = getOfflineOwner();
   if (!ownerUserId) throw new Error("Sign in to save workout sessions across devices.");
+  const generation = getOfflineAuthGeneration();
   const operationId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const updated = await db.transaction("rw", db.workout_sessions, db.workout_session_operations, db.sync_queue, async () => {
     const current = await db.workout_sessions.get(sessionId);
     if (!current || current.owner_user_id !== ownerUserId) throw new Error("Workout session is unavailable for this account.");
+    if (getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) throw new Error("The signed-in account changed.");
     if (current.sync_state === "conflict") throw new Error("Resolve the saved workout conflict before making more changes.");
+    if (type === "operation.undo" && current.history_complete !== true) throw new Error("Workout history must be fully recovered before undo.");
     const target = type === "operation.undo" && targetOperationId ? await db.workout_session_operations.get(targetOperationId) : undefined;
     if (type === "operation.undo" && (!target || target.ownerUserId !== ownerUserId || target.sessionId !== sessionId)) {
       throw new Error("The operation to undo is unavailable.");
+    }
+    if (type === "operation.undo" && target && target.sync_state === "synced"
+      && (target.revision_after === undefined || target.revision_after <= (current.history_start_revision ?? current.state.revision))) {
+      throw new Error("The operation predates recoverable workout history.");
     }
     const operation = {
       schemaVersion: 1 as const, operationId, sessionId, ownerUserId, expectedRevision: current.state.revision,
@@ -210,7 +226,8 @@ async function commitOperation<T extends MutationType>(sessionId: string, type: 
       if (!existingTarget) throw new Error("Undo target disappeared during update.");
       await db.workout_session_operations.put({ ...existingTarget, undoneBy: operationId });
     }
-    await db.sync_queue.add(queued(operation, next.state, ownerUserId, createdAt));
+    await db.sync_queue.add(queued(operation, ownerUserId, createdAt));
+    if (getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) throw new Error("The signed-in account changed.");
     return next;
   });
   scheduleSyncAttempt();
@@ -258,17 +275,65 @@ export async function findActiveWorkoutSession(ownerUserId: string, sourcePlanId
 
 export async function importRemoteWorkoutSession(value: StoredWorkoutSessionRecord): Promise<boolean> {
   const ownerUserId = getOfflineOwner();
-  if (!ownerUserId || value.owner_user_id !== ownerUserId || value.id !== value.state.sessionId || value.id !== value.snapshot.sessionId) return false;
-  const checked = validateWorkoutPrescriptionSnapshot(value.snapshot);
-  if (!checked.ok) return false;
-  return db.transaction("rw", db.workout_sessions, db.sync_queue, async () => {
+  const generation = getOfflineAuthGeneration();
+  if (!ownerUserId || value.owner_user_id !== ownerUserId) return false;
+  const checked = workoutPrescriptionSnapshotSchema.safeParse(value.snapshot);
+  const state = workoutSessionStateSchema.safeParse(value.state);
+  if (!checked.success || !state.success || value.id !== state.data.sessionId || value.id !== checked.data.sessionId
+    || !workoutStateMatchesSnapshot(state.data, checked.data)
+    || value.status !== state.data.status || value.remote_revision !== state.data.revision
+    || value.history_revision !== state.data.revision || !Number.isSafeInteger(value.history_start_revision)
+    || value.history_start_revision! < 0 || value.history_start_revision! > state.data.revision
+    || !Array.isArray(value.operation_history) || typeof value.history_complete !== "boolean") return false;
+  const history: StoredWorkoutSessionOperationRecord[] = [];
+  const ids = new Set<string>();
+  for (const raw of value.operation_history) {
+    if (!raw || typeof raw !== "object") return false;
+    const { id, sessionId, ownerUserId: eventOwner, operation, effectKey, inverse, status, undoneBy } = raw;
+    const parsed = workoutSessionOperationRecordSchema.safeParse({ id, sessionId, ownerUserId: eventOwner, operation, effectKey, inverse, status, undoneBy });
+    if (!parsed.success || parsed.data.status !== "synced" || parsed.data.sessionId !== value.id || parsed.data.ownerUserId !== ownerUserId || ids.has(parsed.data.id)
+      || !Number.isSafeInteger(raw.revision_after) || raw.revision_after! <= value.history_start_revision!
+      || raw.revision_after! > state.data.revision || raw.revision_before !== (raw.revision_after === 1 ? null : raw.revision_after! - 1)
+      || raw.receipt_id !== parsed.data.id || parsed.data.operation.expectedRevision !== raw.revision_before
+      || !Number.isFinite(Date.parse(raw.accepted_at ?? ""))) return false;
+    ids.add(parsed.data.id);
+    history.push({ ...raw, ...parsed.data, status: "synced", sync_state: "synced" });
+  }
+  history.sort((a, b) => a.revision_after! - b.revision_after!);
+  if (history.some((event, index) => event.revision_after !== value.history_start_revision! + index + 1)) return false;
+  if (value.history_complete && history.length !== state.data.revision - value.history_start_revision!) return false;
+  const expectedUndo = new Map<string, string>();
+  const acceptedIds = new Set<string>();
+  for (const event of history) {
+    if (event.operation.type === "operation.undo") {
+      const targetId = event.operation.payload.targetOperationId;
+      if (!acceptedIds.has(targetId) || expectedUndo.has(targetId)) return false;
+      expectedUndo.set(targetId, event.id);
+    }
+    acceptedIds.add(event.id);
+  }
+  if (history.some(event => event.undoneBy !== (expectedUndo.get(event.id) ?? null))) return false;
+  return db.transaction("rw", db.workout_sessions, db.workout_session_operations, db.sync_queue, async () => {
+    if (getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) return false;
     const existing = await db.workout_sessions.get(value.id);
     if (existing && existing.owner_user_id !== ownerUserId) return false;
+    if (existing && !equalWorkoutJson(existing.snapshot, checked.data)) return false;
     const pending = await db.sync_queue.where("record_id").equals(value.id).filter(item => item.owner_user_id === ownerUserId
-      && item.kind === "workout_session_operation" && (item.status === "pending" || item.status === "in_flight" || item.status === "retry_wait")).count();
+      && item.kind === "workout_session_operation" && item.status !== "synced" && item.status !== "cancelled").count();
     if (pending > 0) return false;
-    if (existing && existing.state.revision > value.state.revision) return false;
-    await db.workout_sessions.put({ ...value, sync_state: "synced", remote_revision: value.state.revision });
+    if (existing && (existing.state.revision > state.data.revision || (existing.remote_revision ?? 0) > state.data.revision
+      || existing.history_complete === true && value.history_complete === false && existing.history_revision === value.history_revision)) return false;
+    const localOperations = await db.workout_session_operations.where("sessionId").equals(value.id).toArray();
+    if (localOperations.some(event => event.ownerUserId !== ownerUserId || event.sync_state !== "synced")) return false;
+    for (const event of history) {
+      const previous = await db.workout_session_operations.get(event.id);
+      if (previous && (previous.ownerUserId !== ownerUserId || previous.sessionId !== value.id
+        || !equalWorkoutJson(previous.operation, event.operation))) return false;
+    }
+    const { operation_history: _history, ...session } = value;
+    await db.workout_session_operations.bulkPut(history);
+    await db.workout_sessions.put({ ...session, state: state.data, sync_state: "synced", remote_revision: state.data.revision });
+    if (getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) throw new Error("The signed-in account changed.");
     return true;
   });
 }

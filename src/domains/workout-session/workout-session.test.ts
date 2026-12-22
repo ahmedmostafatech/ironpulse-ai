@@ -40,6 +40,30 @@ function apply(state: WorkoutSessionState, event: Parameters<typeof applyWorkout
   return applyWorkoutSessionOperation(state, event, target);
 }
 
+test("network snapshot validation never throws for malformed nested values", () => {
+  for (const value of [null, {}, { ...snapshot, exercises: [null] }, { ...snapshot, title: 7 }, { ...snapshot, exercises: {} }]) {
+    assert.equal(validateWorkoutPrescriptionSnapshot(value as WorkoutPrescriptionSnapshot).ok, false);
+  }
+});
+
+test("terminal transitions prevent undo and replacement undo preserves later set dependencies", () => {
+  const replaced = apply(setup(), operation({ operationId: id(70), sessionId: id(1), expectedRevision: 1,
+    createdAt: time(1), type: "exercise.replace", payload: { exerciseExecutionId: id(3), exerciseId: "new", exerciseSlug: "new",
+      name: { en: "New", ar: null }, repetitionUnit: "seconds", loadUnit: null, prescribedLoadKg: null } }));
+  assert.equal(replaced.ok, true); if (!replaced.ok) return;
+  const completed = apply(replaced.value.state, operation({ operationId: id(71), sessionId: id(1), expectedRevision: 2,
+    createdAt: time(2), type: "set.complete", payload: { exerciseExecutionId: id(3), setId: id(5), performance: { unit: "seconds", durationSeconds: 30, load: null } } }));
+  assert.equal(completed.ok, true); if (!completed.ok) return;
+  const undo = operation({ operationId: id(72), sessionId: id(1), expectedRevision: 3, createdAt: time(3), type: "operation.undo", payload: { targetOperationId: id(70) } });
+  assert.deepEqual(apply(completed.value.state, undo, replaced.value.event), { ok: false, error: { code: "operation_superseded" } });
+  for (const type of ["session.complete", "session.cancel"] as const) {
+    const terminal = apply(completed.value.state, operation({ operationId: id(73), sessionId: id(1), expectedRevision: 3, createdAt: time(3), type, payload: {} }));
+    assert.equal(terminal.ok, true); if (!terminal.ok) return;
+    assert.equal(apply(terminal.value.state, operation({ operationId: id(74), sessionId: id(1), expectedRevision: 4,
+      createdAt: time(4), type: "operation.undo", payload: { targetOperationId: id(71) } }), completed.value.event).ok, false);
+  }
+});
+
 test("versioned snapshot is validated, detached, and initial state has stable execution identities", () => {
   const original = structuredClone(snapshot);
   assert.equal(validateWorkoutPrescriptionSnapshot(snapshot).ok, true);

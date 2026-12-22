@@ -12,6 +12,7 @@ import type {
   WorkoutSessionStatus,
   WorkoutLoadUnit,
 } from "./contracts";
+import { workoutPrescriptionSnapshotSchema, workoutSessionOperationSchema } from "./validation";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const instant = (value: string) => Number.isFinite(Date.parse(value)) && new Date(Date.parse(value)).toISOString() === value;
@@ -25,6 +26,7 @@ const loadUnits = new Set<WorkoutLoadUnit>(["kg", "kg_per_hand", "kg_assistance"
 const statuses = new Set<WorkoutSessionStatus>(["active", "paused", "completed", "cancelled"]);
 
 export function validateWorkoutPrescriptionSnapshot(snapshot: WorkoutPrescriptionSnapshot): WorkoutSessionResult<WorkoutPrescriptionSnapshot> {
+  if (!workoutPrescriptionSnapshotSchema.safeParse(snapshot).success) return failure("invalid_snapshot");
   if (snapshot.schemaVersion !== 1 || !uuid.test(snapshot.sessionId) || !instant(snapshot.createdAt)
     || !snapshot.title.trim() || snapshot.title.length > 200 || !Number.isInteger(snapshot.dayNumber)
     || snapshot.dayNumber < 1 || snapshot.dayNumber > 7 || snapshot.exercises.length < 1 || snapshot.exercises.length > 12) {
@@ -135,6 +137,7 @@ export function applyWorkoutSessionOperation(
   operation: Exclude<WorkoutSessionOperation, CreateWorkoutSessionOperation>,
   targetEvent?: WorkoutSessionOperationRecord,
 ): WorkoutSessionResult<AppliedWorkoutOperation> {
+  if (!workoutSessionOperationSchema.safeParse(operation).success) return failure("identity_mismatch");
   if (operation.schemaVersion !== 1 || !uuid.test(operation.operationId) || !uuid.test(operation.sessionId)
     || !uuid.test(operation.ownerUserId) || !instant(operation.createdAt) || operation.sessionId !== state.sessionId) {
     return failure("identity_mismatch");
@@ -142,6 +145,8 @@ export function applyWorkoutSessionOperation(
   if (!Number.isSafeInteger(operation.expectedRevision) || operation.expectedRevision !== state.revision) {
     return failure("revision_conflict", { expected: operation.expectedRevision, current: state.revision });
   }
+  if (state.revision >= Number.MAX_SAFE_INTEGER) return failure("revision_conflict");
+  if (state.status === "completed" || state.status === "cancelled") return failure("invalid_transition");
   const makeEvent = (next: WorkoutSessionState, effectKey: string | null, inverse: WorkoutUndoInverse | null, target?: WorkoutSessionOperationRecord): WorkoutSessionResult<AppliedWorkoutOperation> => resultWith<AppliedWorkoutOperation>({
     state: next,
     event: { id: operation.operationId, sessionId: state.sessionId, ownerUserId: operation.ownerUserId, operation, effectKey, inverse, status: "pending" as const, undoneBy: null },
@@ -186,6 +191,7 @@ export function applyWorkoutSessionOperation(
     const set = exercise.sets.find(item => item.id === operation.payload.setId);
     if (!set) return failure("set_not_found");
     if (!validPerformance(operation.payload.performance, exercise.repetitionUnit)) return failure("invalid_performance");
+    if (operation.payload.performance.load !== null && operation.payload.performance.load.unit !== exercise.loadUnit) return failure("invalid_performance");
     if (operation.type === "set.complete" && set.status !== "pending") return failure("set_already_completed");
     if (operation.type === "set.edit" && set.status !== "completed") return failure("set_not_completed");
     const effectKey = `set:${set.id}`;
@@ -238,12 +244,19 @@ export function applyWorkoutSessionOperation(
 
   if (operation.type === "operation.undo") {
     if (!targetEvent || targetEvent.sessionId !== state.sessionId || targetEvent.ownerUserId !== operation.ownerUserId
-      || targetEvent.operation.operationId !== operation.payload.targetOperationId || targetEvent.status === "permanent_failure") return failure("operation_not_undoable");
+      || targetEvent.operation.operationId !== operation.payload.targetOperationId
+      || (targetEvent.status !== "pending" && targetEvent.status !== "synced")) return failure("operation_not_undoable");
     if (targetEvent.undoneBy) return failure("operation_already_undone");
     if (!targetEvent.inverse || !targetEvent.effectKey || targetEvent.operation.type === "operation.undo" || targetEvent.operation.type === "session.complete"
       || targetEvent.operation.type === "session.cancel" || targetEvent.operation.type === "session.create") return failure("operation_not_undoable");
     if (state.lastOperationByKey[targetEvent.effectKey] !== targetEvent.operation.operationId) return failure("operation_superseded");
     const inverse = targetEvent.inverse;
+    // Exercise replacement affects the interpretation of every set, including
+    // work completed and subsequently undone. Never erase that dependency.
+    if (inverse.kind === "exercise_replacement") {
+      const exercise = findExercise(state, inverse.exerciseExecutionId);
+      if (!exercise || exercise.sets.some(set => set.lastOperationId !== null)) return failure("operation_superseded");
+    }
     let next: WorkoutSessionState;
     if (inverse.kind === "session_status") {
       next = withOperation(state, operation, { status: inverse.status, pausedAt: inverse.pausedAt }, targetEvent.effectKey);

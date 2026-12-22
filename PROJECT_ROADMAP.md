@@ -1,12 +1,13 @@
 # IronPulse AI project roadmap
 
-Updated 15 December 2026 · Branch `main`
+Updated 22 December 2026 · Branch `main`
 
 ## Summary
 
 - **Offline performance** — Opening the library used to start a 1,746-photo download. It now shows 20 cards at a time, loads visible thumbnails and lets people save just their active plan. A local Chrome test went from 1,056 background JPEG requests to zero.
 - **Coach reliability** — Two reproducible validation failures can produce the same generic error. The deployed endpoint requires sign-in, and the linked research database passed a retrieval check. The cause of the reported signed-in failure remains open.
-- **Next priority** — Capture the failing coach response and fix the corresponding stage. Then harden controlled server-side workout replay and test interrupted sessions across devices before expanding progress tracking.
+- **Workout hardening** — Phase 4.1 passes local domain/offline regressions and native PostgreSQL transaction, concurrency and security tests. Server-authoritative operations, complete available history hydration and compensating undo are implemented; controlled hosted deployment and real-device verification remain pending. See the [Phase 4.1 report](docs/architecture/PHASE_4_1_WORKOUT_HARDENING.md).
+- **Next priority** — Review and deploy the workout migration/API in a controlled environment and verify interrupted sessions on real devices. The existing coach reliability investigation remains future work; Phase 5 has not started.
 
 ## What is already in place
 
@@ -70,7 +71,8 @@ The sequence after Phase 4 is proposed for review.
 
 | Phase | Work | Completion criteria |
 | --- | --- | --- |
-| **4 · Durable workout execution** — implemented locally | Separate sessions from plans; persist pinned prescriptions, operations, undo, recovery and revision-aware sync. | Local execution, reload recovery, account isolation, conflict records and migration artifacts pass; migration 0009 still needs controlled deployment and server replay hardening. |
+| **4 · Durable workout execution** — implemented locally | Separate sessions from plans; persist pinned prescriptions, operations, undo, recovery and revision-aware sync. | Local execution, reload recovery, account isolation and conflict records pass; hosted deployment remains pending. |
+| **4.1 · Workout execution hardening** — verified locally, including native PostgreSQL | Server-authoritative shared-domain operations; atomic history/receipts/undo; revision-anchored hydration; strict outbox acknowledgment and owner isolation. | 265 local regression checks, 26 native workout PostgreSQL groups with 12 concurrency scenarios, 24 native Phase 2A groups and 19 PGlite migration groups pass. Migrations 0009/0010 and actual device/hosted behavior await controlled deployment and verification. |
 | **5 · Coach reliability** — next | Confirm the deployed failure. Add stage reporting, normalize Arabic citation digits, define a safe abstention path and align client and server deadlines. | A signed-in Arabic question and follow-up succeed with verified sources. Insufficient evidence returns a fixed message. Unknown IDs and failed restriction reads still block advice. Timeouts preserve the draft. |
 | **6 · Plan and workout continuity** | Handle plan changes on another device, show when saved photos need refreshing and test storage pressure, session changes and interrupted sync. | An edited plan reopens correctly offline. Reconnection syncs each set and tracker change once. Switching accounts never shows another owner's plan or history. |
 | **7 · Progress and release checks** | Add weekly summaries from workout logs, then automate the mobile and offline checks against a production build. | Totals match the logs after edits and undo. Arabic RTL and Senior Mode work on narrow screens. Each release checks network traffic, offline reload and coach failures. |

@@ -83,6 +83,13 @@ export interface StoredWorkoutSessionRecord {
   sync_state: "local_only" | "pending" | "synced" | "conflict";
   created_at: string;
   updated_at: string;
+  /** Complete accepted suffix (history_start_revision, history_revision].
+   * A nonzero start explicitly identifies a legacy prefix without inverses. */
+  history_complete?: boolean;
+  history_start_revision?: number;
+  history_revision?: number;
+  /** Transport-only history, atomically split into the operation store on import. */
+  operation_history?: StoredWorkoutSessionOperationRecord[];
   conflict?: {
     operation_id: string;
     current_revision: number;
@@ -94,6 +101,10 @@ export interface StoredWorkoutSessionOperationRecord extends WorkoutSessionOpera
   operation_type: string;
   created_at: string;
   sync_state: "pending" | "synced" | "conflict" | "permanent_failure";
+  revision_before?: number | null;
+  revision_after?: number;
+  receipt_id?: string;
+  accepted_at?: string;
 }
 
 export interface DailyTrackerRecord {

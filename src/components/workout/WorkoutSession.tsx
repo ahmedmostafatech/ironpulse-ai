@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Check, CheckCheck, ChevronRight, Dumbbell, Shiel
 import { egyptianTechnique } from "@/components/exercise-technique";
 import { useApp } from "@/components/app/AppProvider";
 import { db, type WorkoutLogRecord, type WorkoutPlanRecord } from "@/lib/offline/db";
-import { getOfflineOwner } from "@/lib/offline/sync";
+import { getOfflineOwner, getOfflineAuthGeneration } from "@/lib/offline/sync";
 import {
   completeWorkoutSet,
   findActiveWorkoutSession,
@@ -16,8 +16,9 @@ import {
   startWorkoutSession,
   transitionWorkoutSession,
   undoWorkoutSessionOperation,
+  importRemoteWorkoutSession,
 } from "@/application/workout-sessions/service";
-import { fetchLatestActiveWorkoutSessionForPlan } from "@/infrastructure/supabase/workout-session-repository";
+import { fetchLatestActiveWorkoutSessionForPlan, fetchWorkoutSession } from "@/infrastructure/supabase/workout-session-repository";
 import type { WorkoutLoadUnit, WorkoutPerformance } from "@/domains/workout-session";
 import { createClient } from "@/lib/supabase/browser";
 import { estimateStartingLoadForContext } from "@/lib/ai/loads";
@@ -103,11 +104,12 @@ function ExercisePhotos({ slug, name }: { slug?: string; name: string }) {
   </div>;
 }
 
-function SetRow({ number, exercise, existing, busy, youth, onLog, onUndo }: {
+function SetRow({ number, exercise, existing, busy, undoAvailable, youth, onLog, onUndo }: {
   number: number;
   exercise: PlannedExercise;
   existing?: DurableSet;
   busy: boolean;
+  undoAvailable: boolean;
   youth: boolean;
   onLog: (weight: number, reps: number, editing: boolean) => Promise<void>;
   onUndo: () => Promise<void>;
@@ -132,7 +134,7 @@ function SetRow({ number, exercise, existing, busy, youth, onLog, onUndo }: {
       <span className="gym-set-number mono"><bdi dir="ltr">{String(number).padStart(2, "0")}</bdi></span>
       <label><span className="gym-sr-only">{t("Set", "المجموعة")} {number} — {t("weight in kilograms", "الوزن بالكيلو")}</span><input type="number" inputMode="decimal" min={0} max={youth ? 0 : 500} step={0.25} value={existing && !editing ? existing.weight_kg : (youth ? 0 : weight)} onChange={(event) => setWeight(event.target.value)} required disabled={!!existing && !editing || youth || busy} aria-label={`${t("Set", "المجموعة")} ${number}: ${t("weight in kilograms", "الوزن بالكيلو")}`} /></label>
       <label><span className="gym-sr-only">{t("Set", "المجموعة")} {number} — {exercise.rep_unit === "seconds" ? t("hold in seconds", "مدة الثبات بالثواني") : t("repetitions", "التكرارات")}</span><input type="number" inputMode="numeric" min={1} max={200} step={1} value={existing && !editing ? existing.reps : reps} onChange={(event) => setReps(event.target.value)} required disabled={!!existing && !editing || busy} aria-label={`${t("Set", "المجموعة")} ${number}: ${exercise.rep_unit === "seconds" ? t("seconds", "الثواني") : t("repetitions", "التكرارات")}`} /></label>
-      {existing && !editing ? <><button className="button gym-log-button" type="button" disabled={busy} onClick={() => { setWeight(String(existing.weight_kg)); setReps(String(existing.reps)); setEditing(true); }} aria-label={`${t("Edit set", "تعديل المجموعة")} ${number}`}><Check size={17} /><span>{t("Edit", "تعديل")}</span></button><button className="button gym-log-button" type="button" disabled={busy} onClick={() => { setError(""); void onUndo().catch(() => setError(t("This set could not be undone. Try again.", "معرفناش نلغي المجموعة. جرب تاني."))); }} aria-label={`${t("Undo set", "إلغاء المجموعة")} ${number}`}><Undo2 size={14} /><span>{t("Undo", "إلغاء")}</span></button></>
+      {existing && !editing ? <><button className="button gym-log-button" type="button" disabled={busy} onClick={() => { setWeight(String(existing.weight_kg)); setReps(String(existing.reps)); setEditing(true); }} aria-label={`${t("Edit set", "تعديل المجموعة")} ${number}`}><Check size={17} /><span>{t("Edit", "تعديل")}</span></button><button className="button gym-log-button" type="button" disabled={busy || !undoAvailable} onClick={() => { setError(""); void onUndo().catch(() => setError(t("This set could not be undone. Try again.", "معرفناش نلغي المجموعة. جرب تاني."))); }} aria-label={`${t("Undo set", "إلغاء المجموعة")} ${number}`}><Undo2 size={14} /><span>{t("Undo", "إلغاء")}</span></button></>
         : existing ? <button className="button gym-log-button" type="submit" disabled={busy}><Check size={17} /><span>{busy ? t("Saving…", "بنحفظ…") : t("Save edit", "حفظ التعديل")}</span></button>
         : <button className="button gym-log-button" type="submit" disabled={busy}><Check size={17} /><span>{busy ? t("Saving…", "بنحفظ…") : t("Log set", "تسجيل")}</span></button>}
     </form>
@@ -234,6 +236,37 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
     return getWorkoutSession(executionId, ownerId);
   }, [executionId, ownerId], undefined);
 
+  useEffect(() => {
+    if (!executionId) return;
+    let stopped = false;
+    let running = false;
+    const refresh = async () => {
+      if (stopped || running || !navigator.onLine || getOfflineOwner() !== ownerId) return;
+      const generation = getOfflineAuthGeneration();
+      running = true;
+      try {
+        const remote = await fetchWorkoutSession(executionId, ownerId);
+        if (remote && !stopped && getOfflineOwner() === ownerId && getOfflineAuthGeneration() === generation) {
+          await importRemoteWorkoutSession(remote);
+        }
+      } catch { /* Keep durable local work available through auth/network recovery. */ }
+      finally { running = false; }
+    };
+    const visible = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("ironpulse:sync-state", refresh);
+    document.addEventListener("visibilitychange", visible);
+    void refresh();
+    return () => {
+      stopped = true;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("ironpulse:sync-state", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [executionId, ownerId]);
+
   const logs = useLiveQuery(async () => {
     try {
       return await db.workout_logs.where("workout_plan_id").equals(planId).filter((log) => {
@@ -274,7 +307,6 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
           try {
             const remote = await fetchLatestActiveWorkoutSessionForPlan(planId, dayNumber, ownerId);
             if (remote) {
-              const { importRemoteWorkoutSession } = await import("@/application/workout-sessions/service");
               await importRemoteWorkoutSession(remote);
               existing = await getWorkoutSession(remote.id, ownerId);
               id = remote.id;
@@ -419,7 +451,7 @@ function OwnedWorkout({ sessionId, ownerId }: { sessionId: string; ownerId: stri
         <div className="gym-set-heading"><span>{t("SET", "المجموعة")}</span><span><bdi dir="ltr">kg</bdi></span><span>{current.rep_unit === "seconds" ? t("SECONDS", "الثواني") : t("REPS", "التكرارات")}</span><span>{t("COMPLETE", "التسجيل")}</span></div>
         <div className="gym-sets">{Array.from({ length: current.sets }, (_, setIndex) => {
           const existing = completedFor(index).find((log) => log.set_number === setIndex + 1);
-           return <SetRow key={`${index}:${current.exercise_slug ?? current.exercise_id}:${setIndex}`} number={setIndex + 1} exercise={current} existing={existing} busy={busy !== null || currentStatus !== "active"} youth={!!youth} onLog={(weight, reps, editing) => logSet(setIndex + 1, weight, reps, editing)} onUndo={async () => { if (existing) await undoSet(existing); }} />;
+           return <SetRow key={`${index}:${current.exercise_slug ?? current.exercise_id}:${setIndex}`} number={setIndex + 1} exercise={current} existing={existing} busy={busy !== null || currentStatus !== "active"} undoAvailable={durableSession.history_complete === true && !!existing?.operationId} youth={!!youth} onLog={(weight, reps, editing) => logSet(setIndex + 1, weight, reps, editing)} onUndo={async () => { if (existing) await undoSet(existing); }} />;
         })}</div>
         <RestTimer ref={timer} storageKey={`${storageKey}:rest`} />
         <div className="gym-training-footer"><div><strong className="mono"><bdi dir="ltr">{doneSets} / {totalSets}</bdi></strong><span>{t("sets logged", "مجموعات اتسجلت")}</span></div><progress value={doneSets} max={totalSets || 1} aria-label={t("Workout completion", "خلصت قد إيه من التمرين")} /></div>
