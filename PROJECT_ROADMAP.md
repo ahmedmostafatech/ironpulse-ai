@@ -6,11 +6,11 @@ Updated 15 December 2026 · Branch `main`
 
 - **Offline performance** — Opening the library used to start a 1,746-photo download. It now shows 20 cards at a time, loads visible thumbnails and lets people save just their active plan. A local Chrome test went from 1,056 background JPEG requests to zero.
 - **Coach reliability** — Two reproducible validation failures can produce the same generic error. The deployed endpoint requires sign-in, and the linked research database passed a retrieval check. The cause of the reported signed-in failure remains open.
-- **Next priority** — Capture the failing coach response and fix the corresponding stage. Then test plan changes and interrupted workouts across devices before expanding progress tracking.
+- **Next priority** — Capture the failing coach response and fix the corresponding stage. Then harden controlled server-side workout replay and test interrupted sessions across devices before expanding progress tracking.
 
 ## What is already in place
 
-Phases 1A and 1B established the dark RTL design system, shared navigation and Senior Mode. Phase 2 simplified the landing and Google sign-in experience in Egyptian Arabic. Phase 3 added plan review before saving, screened exercise swaps, coach context and history, muscle highlighting and YouTube search. Workout logs and daily trackers use owner-scoped IndexedDB records and a retry queue.
+Phases 1A and 1B established the dark RTL design system, shared navigation and Senior Mode. Phase 2 simplified the landing and Google sign-in experience in Egyptian Arabic. Phase 3 added plan review before saving, screened exercise swaps, coach context and history, muscle highlighting and YouTube search. Phase 4 adds durable, owner-scoped workout sessions with pinned prescriptions, revisioned operations, compensating undo, Dexie recovery, and an additive Supabase protocol that is awaiting controlled deployment. Legacy workout logs and daily trackers continue using the existing retry queue.
 
 ## Offline performance check
 
@@ -70,7 +70,7 @@ The sequence after Phase 4 is proposed for review.
 
 | Phase | Work | Completion criteria |
 | --- | --- | --- |
-| **4 · Offline performance** — implemented | Remove bulk downloads, paginate the library and offer plan-only photo saving. | Cold launch and reconnect trigger zero bulk downloads. Search, filters, details, saved photos and offline launch pass the checks below. |
+| **4 · Durable workout execution** — implemented locally | Separate sessions from plans; persist pinned prescriptions, operations, undo, recovery and revision-aware sync. | Local execution, reload recovery, account isolation, conflict records and migration artifacts pass; migration 0009 still needs controlled deployment and server replay hardening. |
 | **5 · Coach reliability** — next | Confirm the deployed failure. Add stage reporting, normalize Arabic citation digits, define a safe abstention path and align client and server deadlines. | A signed-in Arabic question and follow-up succeed with verified sources. Insufficient evidence returns a fixed message. Unknown IDs and failed restriction reads still block advice. Timeouts preserve the draft. |
 | **6 · Plan and workout continuity** | Handle plan changes on another device, show when saved photos need refreshing and test storage pressure, session changes and interrupted sync. | An edited plan reopens correctly offline. Reconnection syncs each set and tracker change once. Switching accounts never shows another owner's plan or history. |
 | **7 · Progress and release checks** | Add weekly summaries from workout logs, then automate the mobile and offline checks against a production build. | Totals match the logs after edits and undo. Arabic RTL and Senior Mode work on narrow screens. Each release checks network traffic, offline reload and coach failures. |

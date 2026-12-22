@@ -1,6 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import bundledExercises from "@/data/exercises-index.json";
 import type { ProfileRecord, ReadinessRecord } from "@/lib/app/types";
+import type { WorkoutPrescriptionSnapshot, WorkoutSessionOperationRecord, WorkoutSessionState } from "@/domains/workout-session";
 
 export type ExerciseDifficulty = "beginner" | "intermediate" | "advanced";
 export type SyncState = "local_only" | "pending" | "synced";
@@ -70,6 +71,31 @@ export interface WorkoutLogRecord {
   is_deleted?: boolean;
 }
 
+export interface StoredWorkoutSessionRecord {
+  id: string;
+  owner_user_id: string;
+  source_plan_id: string | null;
+  status: WorkoutSessionState["status"];
+  started_at: string;
+  snapshot: WorkoutPrescriptionSnapshot;
+  state: WorkoutSessionState;
+  remote_revision: number | null;
+  sync_state: "local_only" | "pending" | "synced" | "conflict";
+  created_at: string;
+  updated_at: string;
+  conflict?: {
+    operation_id: string;
+    current_revision: number;
+    remote_state: WorkoutSessionState;
+  };
+}
+
+export interface StoredWorkoutSessionOperationRecord extends WorkoutSessionOperationRecord {
+  operation_type: string;
+  created_at: string;
+  sync_state: "pending" | "synced" | "conflict" | "permanent_failure";
+}
+
 export interface DailyTrackerRecord {
   id: string;
   owner_user_id: string | null;
@@ -105,7 +131,7 @@ export interface CoachMessageRecord {
   sync_state: SyncState;
 }
 
-export type SyncMutationKind = "workout_log" | "daily_tracker" | "profile_command";
+export type SyncMutationKind = "workout_log" | "daily_tracker" | "profile_command" | "workout_session_operation";
 
 export interface SyncQueueRecord {
   id?: number;
@@ -116,7 +142,7 @@ export interface SyncQueueRecord {
   created_at: string;
   attempts: number;
   last_error?: string;
-  table: "workout_logs" | "daily_trackers" | "profiles";
+  table: "workout_logs" | "daily_trackers" | "profiles" | "workout_sessions";
   operation: "insert" | "update" | "delete" | "command";
   client_mutation_id: string;
   status: "pending" | "in_flight" | "synced" | "retry_wait" | "conflict" | "permanent_failure" | "cancelled";
@@ -153,6 +179,8 @@ class IronPulseDatabase extends Dexie {
   catalog_meta!: Table<CatalogMetaRecord, string>;
   profiles!: Table<ProfileRecord, string>;
   readiness!: Table<ReadinessRecord, string>;
+  workout_sessions!: Table<StoredWorkoutSessionRecord, string>;
+  workout_session_operations!: Table<StoredWorkoutSessionOperationRecord, string>;
 
   constructor() {
     super("IronPulseAI");
@@ -229,6 +257,22 @@ class IronPulseDatabase extends Dexie {
         record.claim_id = undefined;
         record.claim_expires_at = undefined;
       });
+    });
+    this.version(7).stores({
+      workout_sessions: "id, owner_user_id, status, source_plan_id, started_at, updated_at, [owner_user_id+status], [owner_user_id+started_at]",
+      workout_session_operations: "id, sessionId, ownerUserId, operation_type, created_at, sync_state, [ownerUserId+sessionId+created_at]",
+      sync_queue: "++id, kind, table, record_id, owner_user_id, created_at, status, &client_mutation_id, command_type, [owner_user_id+created_at], [owner_user_id+status], [owner_user_id+record_id]",
+    }).upgrade(async () => {
+      // Existing logs and queue entries are intentionally retained as legacy history.
+      // New execution sessions begin through the explicit session-start action.
+    });
+    // Version 7 originally declared snake_case operation indexes even though
+    // domain records use camelCase fields. Re-declare the indexes additively so
+    // existing operation records remain queryable after upgrade.
+    this.version(8).stores({
+      workout_sessions: "id, owner_user_id, status, source_plan_id, started_at, updated_at, [owner_user_id+status], [owner_user_id+started_at]",
+      workout_session_operations: "id, sessionId, ownerUserId, operation_type, created_at, sync_state, [ownerUserId+sessionId+created_at]",
+      sync_queue: "++id, kind, table, record_id, owner_user_id, created_at, status, &client_mutation_id, command_type, [owner_user_id+created_at], [owner_user_id+status], [owner_user_id+record_id]",
     });
   }
 }

@@ -5,6 +5,7 @@ import {
   type DailyTrackerRecord,
   type SyncQueueRecord,
   type WorkoutLogRecord,
+  type StoredWorkoutSessionRecord,
 } from "@/lib/offline/db";
 import {
   profileUpdateCommandSchema,
@@ -71,15 +72,24 @@ interface ServerTracker {
   calories: number;
 }
 
+interface WorkoutSessionReceipt {
+  receiptId: string;
+  operationId: string;
+  sessionId: string;
+  resultingRevision: number;
+  state: StoredWorkoutSessionRecord["state"];
+}
+
 class SyncOwnershipChanged extends Error {}
 type SyncErrorClass = NonNullable<SyncQueueRecord["last_error_classification"]>;
+type SyncReceipt = ProfileUpdateReceipt | WorkoutSessionReceipt;
 
 class SyncDeliveryError extends Error {
   constructor(
     readonly classification: SyncErrorClass,
     message: string,
     readonly retryAfterMs?: number,
-    readonly receipt?: ProfileUpdateReceipt,
+    readonly receipt?: SyncReceipt,
     readonly details?: Record<string, unknown>,
   ) { super(message); }
 }
@@ -498,10 +508,58 @@ async function deliverProfileCommand(
   throw new SyncDeliveryError("invalid_response", "unclassified_command_failure");
 }
 
+/** Sends a revision-checked workout operation through the server RPC. The
+ * operation UUID is the idempotency key, so a lost response can be retried
+ * without applying the set/transition twice. */
+async function deliverWorkoutSessionOperation(
+  client: ReturnType<typeof createClient>,
+  item: SyncQueueRecord,
+  ensureOwnership: () => Promise<void>,
+): Promise<WorkoutSessionReceipt> {
+  const operation = item.payload;
+  if (item.owner_user_id === null || typeof operation !== "object" || operation === null
+    || operation.operationId !== item.client_mutation_id || operation.sessionId !== item.record_id
+    || operation.ownerUserId !== item.owner_user_id) {
+    throw new SyncDeliveryError("validation", "workout_operation_identity_mismatch");
+  }
+  await ensureOwnership();
+  const { data, error } = await client.rpc("apply_workout_session_operation", {
+    p_session_id: item.record_id,
+    p_operation: operation,
+  }).abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  const result = data as unknown;
+  if (!result || typeof result !== "object") throw new SyncDeliveryError("invalid_response", "malformed_workout_receipt");
+  const value = result as Record<string, unknown>;
+  const receipt = value.receipt as Record<string, unknown> | undefined;
+  const state = value.state as StoredWorkoutSessionRecord["state"] | undefined;
+  if (value.ok === false) {
+    const errorValue = value.error as Record<string, unknown> | undefined;
+    const code = typeof errorValue?.code === "string" ? errorValue.code : "workout_operation_rejected";
+    if (code === "conflict" || code === "revision_conflict") {
+      throw new SyncDeliveryError("conflict", code, undefined, undefined,
+        { remoteState: value.state, currentRevision: value.currentRevision });
+    }
+    throw new SyncDeliveryError("validation", code);
+  }
+  if (!receipt || receipt.operationId !== item.client_mutation_id || receipt.sessionId !== item.record_id
+    || typeof receipt.resultingRevision !== "number" || !state) {
+    throw new SyncDeliveryError("invalid_response", "workout_receipt_mismatch");
+  }
+  return {
+    receiptId: typeof receipt.receiptId === "string" ? receipt.receiptId : item.client_mutation_id,
+    operationId: receipt.operationId as string,
+    sessionId: receipt.sessionId as string,
+    resultingRevision: receipt.resultingRevision as number,
+    state,
+  };
+}
+
 async function writeMutation(
   client: ReturnType<typeof createClient>, item: SyncQueueRecord, ensureOwnership: () => Promise<void>,
-): Promise<ServerTracker | ProfileUpdateReceipt | null> {
+): Promise<ServerTracker | ProfileUpdateReceipt | WorkoutSessionReceipt | null> {
   if (item.kind === "profile_command") return deliverProfileCommand(item, ensureOwnership);
+  if (item.kind === "workout_session_operation") return deliverWorkoutSessionOperation(client, item, ensureOwnership);
   if (item.table === "workout_logs") {
     if (item.operation === "delete") {
       const { error } = await client.from("workout_logs").delete().eq("id", item.record_id)
@@ -545,9 +603,10 @@ async function writeMutation(
 }
 
 async function acknowledge(
-  item: SyncQueueRecord, remote: ServerTracker | ProfileUpdateReceipt | null, claimId: string,
+  item: SyncQueueRecord, remote: ServerTracker | ProfileUpdateReceipt | WorkoutSessionReceipt | null, claimId: string,
 ): Promise<boolean> {
-  return db.transaction("rw", db.sync_queue, db.workout_logs, db.daily_trackers, db.profiles, db.sync_meta, async () => {
+  return db.transaction("rw", [db.sync_queue, db.workout_logs, db.daily_trackers, db.profiles,
+    db.workout_sessions, db.workout_session_operations, db.sync_meta] as any, async () => {
     const current = await db.sync_queue.get(item.id!);
     if (!current || current.status !== "in_flight" || current.claim_id !== claimId) return false;
     await transitionOutboxRecord(item.id!, "synced", {
@@ -569,6 +628,37 @@ async function acknowledge(
       const statusKey = diagnosticsKey(item.owner_user_id!);
       const meta = await db.sync_meta.get(statusKey);
       await db.sync_meta.put({ ...meta, key: statusKey, last_success_at: receipt.processedAt,
+        last_error_classification: undefined });
+      return true;
+    }
+    if (item.kind === "workout_session_operation") {
+      const receipt = remote as WorkoutSessionReceipt;
+      if (!receipt || receipt.sessionId !== item.record_id) throw new Error("Workout receipt identity mismatch.");
+      const operation = await db.workout_session_operations.get(item.client_mutation_id);
+      if (operation && operation.ownerUserId === item.owner_user_id) {
+        await db.workout_session_operations.update(operation.id, { sync_state: "synced" });
+      }
+      const local = await db.workout_sessions.get(item.record_id);
+      if (local && local.owner_user_id === item.owner_user_id) {
+        const remaining = await db.sync_queue.where("record_id").equals(item.record_id)
+          .filter((entry) => entry.id !== item.id && entry.owner_user_id === item.owner_user_id
+            && entry.kind === "workout_session_operation" && activeStatus(entry.status)).count();
+        await db.workout_sessions.put({
+          ...local,
+          // Keep optimistic local state while later operations are pending. Once
+          // the queue drains, replace it with the server's canonical materialized
+          // state so a lost response/retry cannot leave a divergent revision.
+          state: remaining ? local.state : receipt.state,
+          status: remaining ? local.status : receipt.state.status,
+          remote_revision: receipt.resultingRevision,
+          sync_state: remaining ? "pending" : "synced",
+          updated_at: remaining ? local.updated_at : receipt.state.updatedAt,
+          conflict: undefined,
+        });
+      }
+      const statusKey = diagnosticsKey(item.owner_user_id!);
+      const meta = await db.sync_meta.get(statusKey);
+      await db.sync_meta.put({ ...meta, key: statusKey, last_success_at: new Date().toISOString(),
         last_error_classification: undefined });
       return true;
     }
@@ -698,7 +788,7 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
         const nextRetry = status === "retry_wait"
           ? Date.now() + (delivery.classification === "authentication" ? 60_000 : retryDelayMilliseconds(attempts, Math.random(), delivery.retryAfterMs))
           : undefined;
-        await db.transaction("rw", db.sync_queue, db.sync_meta, async () => {
+        await db.transaction("rw", db.sync_queue, db.sync_meta, db.workout_sessions, db.workout_session_operations, async () => {
           await transitionOutboxRecord(item.id!, status, {
             attempts,
             next_retry_at: nextRetry,
@@ -710,6 +800,27 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
             receipt_id: delivery.receipt?.receiptId,
             resulting_revision: delivery.receipt?.resultingRevision ?? undefined,
           });
+          if (item.kind === "workout_session_operation") {
+            await db.workout_session_operations.update(item.client_mutation_id, {
+              sync_state: status === "conflict" ? "conflict" : "permanent_failure",
+            });
+            if (status === "conflict") {
+              const current = await db.workout_sessions.get(item.record_id);
+              const remoteState = delivery.details?.remoteState;
+              if (current && remoteState && typeof remoteState === "object") {
+                await db.workout_sessions.put({
+                  ...current,
+                  sync_state: "conflict",
+                  remote_revision: Number(delivery.details?.currentRevision ?? current.remote_revision ?? current.state.revision),
+                  conflict: {
+                    operation_id: item.client_mutation_id,
+                    current_revision: Number(delivery.details?.currentRevision ?? current.remote_revision ?? current.state.revision),
+                    remote_state: remoteState as StoredWorkoutSessionRecord["state"],
+                  },
+                });
+              }
+            }
+          }
           const statusKey = diagnosticsKey(userId);
           const meta = await db.sync_meta.get(statusKey);
           await db.sync_meta.put({ ...meta, key: statusKey, last_error_classification: delivery.classification });
