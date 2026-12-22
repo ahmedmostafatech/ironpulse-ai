@@ -165,3 +165,53 @@ test("nutrition goals have no default targets or inferred provenance", () => {
   assert.deepEqual(normalizeNutritionDocument(goals), goals);
   assert.throws(() => normalizeNutritionDocument({ ...goals, provenance: { source: "system_suggested", recordedOn: null } }));
 });
+
+test("nutrition timestamps share the canonical four-digit UTC contract without rewriting commands", () => {
+  for (const value of ["0001-01-01T00:00:00.000Z", now, "9999-12-31T23:59:59.999Z"]) {
+    const document = food({ createdAt: value, updatedAt: value });
+    assert.equal(normalizeNutritionDocument(document).updatedAt, value);
+    assert.deepEqual(nutritionOperationSchema.parse(op(document)), op(document));
+    assert.equal(dayInTimeZone(value, "UTC"), value.slice(0, 10));
+  }
+  assert.equal(dayInTimeZone("2026-12-22T12:00:00+02:00", "UTC"), "2026-12-22");
+  for (const value of ["+010000-01-01T00:00:00.000Z", "-000001-01-01T00:00:00.000Z",
+    "0000-01-01T00:00:00.000Z", "2026-02-30T12:00:00.000Z", "2026-12-22T12:00:00.000",
+    "2026-12-22T12:00:00.000+02:00", "2026-12-22T10:00:00Z"]) {
+    assert.throws(() => normalizeNutritionDocument(food({ createdAt: value, updatedAt: value })), /canonical UTC instant/, value);
+    assert.equal(nutritionOperationSchema.safeParse(op(food({ createdAt: value, updatedAt: value }))).success, false, value);
+    assert.throws(() => normalizeNutritionDocument(meal({ occurredAt: value })), /canonical UTC instant/, value);
+    const historical = meal(); historical.entries[0].snapshot.capturedAt = value;
+    assert.throws(() => normalizeNutritionDocument(historical), /canonical UTC instant/, value);
+  }
+});
+
+test("daily summaries ignore unsupported timestamp rows but still reject valid-day corruption", () => {
+  const valid = meal();
+  for (const occurredAt of ["+010000-01-01T00:00:00.000Z", "0000-01-01T00:00:00.000Z",
+    "2026-02-30T12:00:00.000Z", "2026-12-22T10:00:00.000", "2026-12-22T12:00:00+02:00"]) {
+    const invalid = meal({ id: "30000000-0000-4000-8000-000000000002", occurredAt });
+    const summary = summarizeDay([invalid, valid], "2026-12-22", "UTC", owner);
+    assert.equal(summary.entryCount, 1, occurredAt);
+    assert.equal(summary.facts.calories, 62.5, occurredAt);
+    assert.deepEqual(summary.meals, [valid]);
+    assert.throws(() => normalizeNutritionDocument(invalid), /canonical UTC instant/);
+  }
+  const corrupt = meal(); corrupt.entries[0].quantity.value = -1;
+  assert.throws(() => summarizeDay([valid, corrupt], "2026-12-22", "UTC", owner), /invalid|positive|greater|>=0|>= 0/i);
+  // A supported UTC instant projected beyond the civil-date range cannot match
+  // a supported requested day, nor can a BC year be mistaken for AD year 1.
+  assert.equal(summarizeDay([meal({ occurredAt: "0001-01-01T00:00:00.000Z" })], "0001-01-01", "Etc/GMT+1").entryCount, 0);
+  assert.equal(summarizeDay([meal({ occurredAt: "9999-12-31T23:59:59.999Z" }), valid], "2026-12-22", "Etc/GMT-1").entryCount, 1);
+});
+
+test("canonical timestamp comparisons preserve chronological creation, update and meal ordering", () => {
+  const createdAt = "2026-12-22T09:59:59.999Z";
+  const current = applyNutritionOperation(null, op(food({ createdAt, updatedAt: now })));
+  assert.throws(() => normalizeNutritionDocument(food({ createdAt: now, updatedAt: createdAt })), /precede/);
+  assert.throws(() => applyNutritionOperation(current, op(food({ createdAt, updatedAt: createdAt }), 1)), /backwards/);
+  const later = "2026-12-22T10:00:00.001Z";
+  assert.equal(applyNutritionOperation(current, op(food({ createdAt, updatedAt: later }), 1)).updated_at, later);
+  const earlierMeal = meal({ occurredAt: createdAt });
+  const laterMeal = meal({ id: "30000000-0000-4000-8000-000000000002", occurredAt: later });
+  assert.deepEqual(summarizeDay([laterMeal, earlierMeal], "2026-12-22", "UTC").meals.map(value => value.occurredAt), [createdAt, later]);
+});

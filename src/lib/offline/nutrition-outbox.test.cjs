@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { test, beforeEach, after } = require("node:test");
 require("fake-indexeddb/auto");
+const Dexie = require("dexie").default;
 require("tsx/cjs/api").register({ tsconfig: "tsconfig.json" });
 globalThis.window = globalThis;
 globalThis.addEventListener = () => undefined;
@@ -47,6 +48,18 @@ function food(ownerUserId = owner, id = crypto.randomUUID()) {
 async function save(document = food(), revision = null) { return service.persistNutritionDocument(document.ownerUserId, document.kind, document, revision); }
 function changed(record, patch = {}) {
   return { ...structuredClone(record.document), ...patch, updatedAt: new Date(Date.parse(record.document.updatedAt) + 1_000).toISOString() };
+}
+function observeNutritionWrites() {
+  let count = 0;
+  const subscriptions = [];
+  for (const table of [db.nutrition_records, db.sync_queue]) {
+    for (const event of ["creating", "updating", "deleting"]) {
+      const listener = () => { count++; };
+      table.hook(event, listener);
+      subscriptions.push(() => table.hook(event).unsubscribe(listener));
+    }
+  }
+  return { get count() { return count; }, stop: () => subscriptions.forEach(unsubscribe => unsubscribe()) };
 }
 globalThis.fetch = async (url, options) => {
   assert.equal(url, "/api/commands/nutrition"); assert.equal(options.credentials, "same-origin");
@@ -125,10 +138,66 @@ test("lost committed response reuses operation ID and acknowledges once after re
   assert.equal(queued.receipt_id, queued.client_mutation_id); assert.equal(queued.resulting_revision, 1);
 });
 
-test("unchanged save returns existing document without duplicate operations", async () => {
-  const first = await save(); await save(first.document, first.revision);
-  assert.equal(await db.sync_queue.count(), 1); assert.equal((await db.nutrition_records.get(first.id)).revision, 1);
+test("same-account unchanged saves preserve pending and synced records without writes or delivery", async () => {
+  const first = await save();
+  for (const syncFirst of [false, true]) {
+    if (syncFirst) assert.equal((await engine.syncPendingMutations()).synced, 1);
+    const current = await db.nutrition_records.get(first.id);
+    const queue = await db.sync_queue.toArray();
+    const delivered = { requests: requests.length, states: states.size, receipts: receipts.size };
+    const writes = observeNutritionWrites();
+    try {
+      assert.deepEqual(await save(current.document, current.revision), current);
+      assert.equal(writes.count, 0);
+    } finally { writes.stop(); }
+    assert.deepEqual(await db.nutrition_records.toArray(), [current]);
+    assert.deepEqual(await db.sync_queue.toArray(), queue);
+    assert.deepEqual({ requests: requests.length, states: states.size, receipts: receipts.size }, delivered);
+  }
 });
+
+for (const returnToOwner of [false, true]) {
+  const accountPath = returnToOwner ? "A to B to A" : "A to B";
+  test(`unchanged save rejects ${accountPath} after its initial asynchronous read`, { timeout: 5_000 }, async () => {
+    const first = await save();
+    const records = await db.nutrition_records.toArray();
+    const queue = await db.sync_queue.toArray();
+    const writes = observeNutritionWrites();
+    let readCompleted; let resumeRead; let paused = false;
+    const afterRead = new Promise(resolve => { readCompleted = resolve; });
+    const resumed = new Promise(resolve => { resumeRead = resolve; });
+    const originalGet = db.nutrition_records.get;
+    db.nutrition_records.get = async function (key) {
+      const current = await originalGet.call(this, key);
+      if (key === first.id && !paused) {
+        paused = true;
+        // Keep this real Dexie transaction active while the account changes.
+        const waiting = Dexie.waitFor(resumed);
+        readCompleted();
+        await waiting;
+      }
+      return current;
+    };
+    try {
+      const rejected = assert.rejects(save(first.document, first.revision), /signed-in nutrition account changed/);
+      await afterRead;
+      engine.setOfflineOwner(other); authOwner = other;
+      if (returnToOwner) { engine.setOfflineOwner(owner); authOwner = owner; }
+      resumeRead();
+      await rejected;
+      assert.equal(writes.count, 0);
+      assert.deepEqual(await db.nutrition_records.toArray(), records);
+      assert.deepEqual(await db.sync_queue.toArray(), queue);
+      assert.equal(await db.nutrition_records.where("owner_user_id").equals(other).count(), 0);
+      assert.equal(await db.sync_queue.where("owner_user_id").equals(other).count(), 0);
+      assert.equal(requests.length, 0); assert.equal(states.size, 0); assert.equal(receipts.size, 0);
+    } finally {
+      resumeRead();
+      db.nutrition_records.get = originalGet;
+      writes.stop();
+    }
+  });
+}
 
 test("two stale editors cannot overwrite optimistic local state", async () => {
   const first = await save();

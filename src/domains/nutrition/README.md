@@ -44,6 +44,22 @@ including daylight-saving boundaries. Stored meal timezones preserve the
 recording context; changing viewer timezone changes the grouping, not history.
 Mixed-owner summaries require an explicit owner filter.
 
+Persisted documents, snapshots, operation envelopes and receipts use the shared
+`canonicalInstantSchema`: exact `YYYY-MM-DDTHH:mm:ss.sssZ` instants in years
+0001–9999. Their strings are validated without normalization so immutable command
+payloads and receipt comparisons are preserved. Offset-qualified input utilities
+use the shared `instantSchema` to normalize valid explicit offsets to UTC; both
+the input year and resulting UTC year must be supported. Missing offsets, date
+rollover, year zero and extended years are rejected. Remote transport-column
+normalization does not relax document timestamp validation.
+
+`summarizeDay` defensively excludes rows whose `occurredAt` cannot satisfy that
+persisted contract, preventing an unrelated unsupported timestamp in older local
+data from breaking a valid day's summary. It still strictly validates the entire
+document for every matching-day meal; malformed quantities, facts or snapshots
+are not silently ignored. Unsupported timestamp rows must be recovered separately
+and cannot be newly persisted or imported.
+
 `applyNutritionOperation` verifies strict envelope/document identities,
 ownership, expected revision, immutable creation time, non-decreasing update
 time and existing meal-entry snapshots. It returns the next canonical record.

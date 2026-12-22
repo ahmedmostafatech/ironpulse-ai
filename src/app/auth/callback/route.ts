@@ -86,6 +86,8 @@ export async function GET(request: NextRequest) {
           ?? metadataText(user.user_metadata?.name, 200)
           ?? "Athlete",
         avatar_url: avatarUrl(user.user_metadata?.avatar_url ?? user.user_metadata?.picture),
+        preferred_language: "ar",
+        preferences: { language: "ar" },
       }, { onConflict: "user_id", ignoreDuplicates: true });
       if (error) throw error;
     }

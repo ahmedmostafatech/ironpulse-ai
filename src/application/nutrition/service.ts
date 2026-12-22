@@ -6,6 +6,7 @@ import {
 import { db, type StoredNutritionRecord } from "@/lib/offline/db";
 import { getOfflineAuthGeneration, getOfflineOwner, scheduleSyncAttempt } from "@/lib/offline/sync";
 import { createClient } from "@/lib/supabase/browser";
+import { instantSchema } from "@/core/contracts";
 
 function requireOwner(ownerUserId: string, generation: number): void {
   if (!ownerUserId || getOfflineOwner() !== ownerUserId || getOfflineAuthGeneration() !== generation) {
@@ -36,7 +37,10 @@ export async function persistNutritionDocument(
       row.owner_user_id === ownerUserId && row.kind === "nutrition_command" && !row.resolved_at
       && (row.status === "conflict" || row.status === "permanent_failure")).count();
     if (current?.sync_state === "conflict" || blocked) throw new Error("Resolve or export the saved nutrition conflict before editing.");
-    if (current && equalNutritionJson(current.document, document)) return current;
+    if (current && equalNutritionJson(current.document, document)) {
+      requireOwner(ownerUserId, generation);
+      return current;
+    }
     const operation = nutritionOperationSchema.parse({
       schemaVersion: 1, operationId, ownerUserId, entityId: document.id, entityType,
       expectedRevision: current?.revision ?? null, createdAt: document.updatedAt,
@@ -82,9 +86,10 @@ export async function importRemoteNutritionRecord(input: unknown, ownerUserId: s
   // PostgREST timestamptz commonly spells UTC as +00:00. Canonicalize only
   // this transport column; the strict document schema still checks its instant.
   let value = input;
-  if (value && typeof value === "object" && "updated_at" in value && typeof value.updated_at === "string"
-    && Number.isFinite(Date.parse(value.updated_at))) {
-    value = { ...value, updated_at: new Date(value.updated_at).toISOString() };
+  if (value && typeof value === "object" && "updated_at" in value) {
+    const instant = instantSchema.safeParse(value.updated_at);
+    if (!instant.success) return false;
+    value = { ...value, updated_at: instant.data };
   }
   const parsed = nutritionStateSchema.safeParse(value);
   if (!parsed.success || parsed.data.owner_user_id !== ownerUserId) return false;

@@ -6,7 +6,7 @@ import {
   type NutritionState, type RecipeDocument,
 } from "./contracts";
 import { timeZoneSchema } from "../profile/profile";
-import { instantSchema } from "../../core/contracts";
+import { canonicalInstantSchema, instantSchema } from "../../core/contracts";
 
 const SCALE = BigInt(1_000);
 const MAX = BigInt(1_000_000_000) * SCALE;
@@ -182,9 +182,10 @@ export function dayInTimeZone(timestamp: string, zone: string): string {
   if (!checked.success) throw new NutritionError("invalid_input", "Meal time must be a valid instant with an explicit UTC offset.");
   const instant = new Date(checked.data);
   if (!Number.isFinite(instant.valueOf())) throw new NutritionError("invalid_input", "Meal time is invalid.");
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(instant);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", era: "short" }).formatToParts(instant);
   const part = (type: string) => parts.find(value => value.type === type)?.value;
-  return `${part("year")!.padStart(4, "0")}-${part("month")}-${part("day")}`;
+  const year = part("era") === "BC" ? String(1 - Number(part("year"))) : part("year")!;
+  return `${year.padStart(4, "0")}-${part("month")}-${part("day")}`;
 }
 
 export interface DailyNutritionSummary extends NutritionCalculation {
@@ -196,7 +197,10 @@ export function summarizeDay(meals: readonly MealDocument[], day: string, zone: 
   nutritionDaySchema.parse(day); timeZoneSchema.parse(zone);
   const owners = new Set(meals.map(meal => meal.ownerUserId));
   if (!ownerUserId && owners.size > 1) throw new NutritionError("ownership", "A daily summary must have one explicit owner.");
-  const relevant = meals.filter(meal => (!ownerUserId || meal.ownerUserId === ownerUserId) && dayInTimeZone(meal.occurredAt, zone) === day)
+  // Unsupported legacy/imported timestamps have no valid day membership. All
+  // other data on a matching day still passes strict normalization below.
+  const relevant = meals.filter(meal => (!ownerUserId || meal.ownerUserId === ownerUserId)
+      && canonicalInstantSchema.safeParse(meal.occurredAt).success && dayInTimeZone(meal.occurredAt, zone) === day)
     .map(meal => normalizeNutritionDocument(meal) as MealDocument).sort((left, right) => left.occurredAt.localeCompare(right.occurredAt));
   return { ...aggregateNutrition(relevant.flatMap(meal => meal.entries.map(entry => entry.nutrition))), day, timeZone: zone, meals: relevant };
 }

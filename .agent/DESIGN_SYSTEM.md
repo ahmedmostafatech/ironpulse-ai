@@ -59,8 +59,11 @@ the shared minimum touch target to 56 px, retaining the dark production palette.
 
 `src/lib/app/display-preferences.ts` validates the device's saved appearance.
 The root layout runs its static bootstrap with the middleware's CSP nonce
-before paint. Production stays Arabic, RTL, and dark, including when legacy
-storage or a hydrated account requests light mode. Preserve Senior Mode and
+before paint. Production stays dark, including when legacy storage or a hydrated
+account requests light mode. Arabic/RTL is the default; explicit Arabic or
+English/LTR preferences persist through the existing account menu and profile.
+Public/offline shells keep display-only preferences, while account switches
+restore only the selected owner's preferences. Preserve Senior Mode and
 update the browser's theme-color metadata. Light palette tokens remain a
 reference; production has no theme switch. Keep manifest splash colors dark.
 
@@ -114,8 +117,9 @@ state when switching languages. Use `textContent` for user-entered messages.
   a subtle bottom border. Public pages show the logo and one **ابدأ الآن** CTA
   linking to `/login`; signed-in training routes show the logo and one account
   button. Its menu contains logout, Senior Mode, coaching, and quiet offline
-  preparation status without technical totals. No theme/language/demo controls
-  appear in the header. The standalone prototype retains its local controls.
+  preparation status without technical totals. Language selection belongs inside
+  this existing account menu; no separate theme/language/demo toolbar appears in
+  the header. The standalone prototype retains its local controls.
 - **Attribution and diagnostics:** a quiet shared footer links to `/about`
   for dataset, image, and anatomy credits. Keep download counters, catalog
   totals, sync queues, commit timings, and implementation diagnostics out of

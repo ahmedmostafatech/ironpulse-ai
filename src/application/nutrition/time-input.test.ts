@@ -58,3 +58,26 @@ test("quantity and metadata edits preserve exact historical instants including D
     /ambiguous/,
   );
 });
+
+test("meal wall clocks and formatting enforce supported years and explicit instants", () => {
+  for (const value of ["0001-01-01T00:00", "0999-12-31T23:59", "9999-12-31T23:59"]) {
+    const instant = `${value}:00.000Z`;
+    assert.equal(mealTimeToInstant(value, "UTC"), instant);
+    assert.equal(mealTimeInput(instant, "UTC"), value);
+  }
+  assert.equal(mealTimeInput("2026-12-22T12:00:00+02:00", "UTC"), "2026-12-22T10:00");
+  for (const value of ["0000-01-01T00:00", "+010000-01-01T00:00", "2026-02-30T10:00"]) {
+    assert.throws(() => mealTimeToInstant(value, "UTC"), /invalid_meal_time/);
+  }
+  for (const value of ["+010000-01-01T00:00:00.000Z", "0000-01-01T00:00:00.000Z",
+    "2026-02-30T10:00:00Z", "2026-12-22T10:00:00"]) {
+    assert.throws(() => mealTimeInput(value, "UTC"), /invalid_meal_time/);
+  }
+});
+
+test("meal wall clocks reject UTC or displayed-date overflow across year boundaries", () => {
+  assert.throws(() => mealTimeToInstant("0001-01-01T00:00", "Etc/GMT-1"), /invalid_meal_time/);
+  assert.throws(() => mealTimeToInstant("9999-12-31T23:59", "Etc/GMT+1"), /invalid_meal_time/);
+  assert.throws(() => mealTimeInput("0001-01-01T00:00:00.000Z", "Etc/GMT+1"), /invalid_meal_time/);
+  assert.throws(() => mealTimeInput("9999-12-31T23:59:59.999Z", "Etc/GMT-1"), /invalid_meal_time/);
+});

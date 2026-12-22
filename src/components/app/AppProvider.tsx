@@ -9,7 +9,7 @@ import { persistProfileUpdate } from "@/lib/offline/profile-outbox";
 import { defaultProfile, type AppProfile, type Language } from "@/lib/app/types";
 import { revisionSchema } from "@/core/contracts";
 import { userProfileSchema } from "@/domains/profile";
-import { applyDisplayPreferences, displayDefaults, publicPreferences, type DisplayPreferences } from "@/lib/app/display-preferences";
+import { applyDisplayPreferences, displayDefaults, isLanguage, publicPreferences, savePublicPreferences, type DisplayPreferences } from "@/lib/app/display-preferences";
 import { AppShell } from "./AppShell";
 import { PwaRegister } from "@/components/pwa-register";
 
@@ -63,7 +63,7 @@ function cleanProfile(value: unknown, fallback: AppProfile, id: string): AppProf
     medical_notes: typeof data.medical_notes === "string" ? data.medical_notes.slice(0, 2_000) : fallback.medical_notes,
     senior_mode: typeof data.senior_mode === "boolean" ? data.senior_mode : fallback.senior_mode,
     theme: "dark",
-    language: "ar",
+    language: isLanguage(data.language) ? data.language : fallback.language,
     onboarding_completed: typeof data.onboarding_completed === "boolean" ? data.onboarding_completed : fallback.onboarding_completed,
   };
 }
@@ -100,7 +100,7 @@ function assertPatch(patch: Partial<AppProfile>, id: string | null) {
     height_cm: (value) => boundedNumber(value, 80, 250), weight_kg: (value) => boundedNumber(value, 20, 350),
     goal: isGoal, days_per_week: (value) => boundedNumber(value, 1, 6, true), injuries: isInjuries,
     medical_notes: (value) => typeof value === "string" && value.length <= 2_000,
-    senior_mode: (value) => typeof value === "boolean", theme: isTheme, language: (value) => value === "ar",
+    senior_mode: (value) => typeof value === "boolean", theme: isTheme, language: isLanguage,
     onboarding_completed: (value) => typeof value === "boolean",
   };
   for (const [key, value] of Object.entries(patch)) {
@@ -115,6 +115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profileReady, setProfileReady] = useState(false);
   const [profile, setProfile] = useState<AppProfile | null>(null);
   const [display, setDisplay] = useState<DisplayPreferences>(displayDefaults);
+  const [displayReady, setDisplayReady] = useState(false);
   const [profileSyncState, setProfileSyncState] = useState<ProfileSyncState>("idle");
   const owner = useRef<string | null>(null);
   const currentProfile = useRef<AppProfile | null>(null);
@@ -125,11 +126,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const syncRequested = useRef(false);
   const mounted = useRef(true);
 
-  const publishDisplay = useCallback((value: DisplayPreferences) => {
+  const publishDisplay = useCallback((value: DisplayPreferences, persist = true) => {
     currentDisplay.current = value;
     applyDisplayPreferences(value);
     if (mounted.current) setDisplay(value);
-    try { localStorage.setItem("ironpulse-display", JSON.stringify(value)); } catch { /* The in-memory preference remains usable. */ }
+    if (persist) savePublicPreferences(value);
   }, []);
 
   const publishProfile = useCallback((value: AppProfile) => {
@@ -194,6 +195,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     mounted.current = true;
     publishDisplay(publicPreferences());
+    setDisplayReady(true);
     let disposed = false;
     let identity: string | null | undefined;
     async function hydrate(user: User, version: number) {
@@ -202,7 +204,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const active = () => !disposed && version === generation.current && owner.current === id;
       if (!active()) return;
       const name: unknown = user.user_metadata?.full_name ?? user.user_metadata?.name;
-      const fallback: AppProfile = { ...defaultProfile, ...currentDisplay.current, user_id: id,
+      // Device/public appearance must never seed a different owner's profile.
+      const fallback: AppProfile = { ...defaultProfile, user_id: id,
         display_name: typeof name === "string" && name.trim() ? name.trim().slice(0, 200) : "Athlete" };
       let baseline: string | undefined;
       let base = fallback;
@@ -244,6 +247,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const preferences = isObject(row.preferences) ? row.preferences : {};
           value = cleanProfile({
             ...preferences,
+            language: isLanguage(preferences.language) ? preferences.language : row.preferred_language,
             display_name: typeof row.display_name === "string" ? row.display_name : base.display_name,
             senior_mode: typeof row.high_contrast === "boolean" ? row.high_contrast : preferences.senior_mode,
           }, base, id);
@@ -280,7 +284,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!active()) return;
           if (applied && editVersion.current === initialEdit) {
             const local = await db.profiles.get(id);
-            if (local?.profile?.user_id === id) publishProfile(local.profile);
+            if (active() && editVersion.current === initialEdit && local?.profile?.user_id === id) publishProfile(local.profile);
           }
         }
         await db.transaction("rw", db.active_plan, db.workout_plans, db.daily_trackers, db.workout_logs, async () => {
@@ -340,6 +344,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setReady(!session);
         setProfileReady(!session);
         if (!session) { publishDisplay(publicPreferences()); return; }
+        // Clear the previous account's locale before any asynchronous hydration.
+        publishDisplay(displayDefaults, false);
         // Run outside the Supabase session lock.
         window.setTimeout(() => void hydrate(session.user, version), 0);
       });
@@ -391,7 +397,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (Object.hasOwn(patch, "display_name")) {
       try {
         const fallback = currentProfile.current?.user_id === id ? currentProfile.current
-          : { ...defaultProfile, ...currentDisplay.current, user_id: id };
+          : { ...defaultProfile, user_id: id };
         const committed = await persistProfileUpdate(
           id,
           fallback,
@@ -422,13 +428,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!active()) throw new Error("The signed-in account changed. Try again.");
         const stored = await db.profiles.get(id);
         const fallback = currentProfile.current?.user_id === id ? currentProfile.current
-          : { ...defaultProfile, ...currentDisplay.current, user_id: id };
+          : { ...defaultProfile, user_id: id };
         const previous = stored?.profile?.user_id === id ? cleanProfile(stored.profile, fallback, id) : fallback;
         const next = cleanProfile({ ...previous, ...patch }, previous, id);
         if (stored?.profile?.user_id === id && JSON.stringify(previous) === JSON.stringify(next)) {
           return { value: previous, dirty: stored.dirty };
         }
-        await db.profiles.put({ id, profile: next, dirty: true });
+        await db.profiles.put({ ...(stored?.profile?.user_id === id ? stored : {}), id, profile: next, dirty: true });
         return { value: next, dirty: true };
       });
       if (!active()) throw new Error("The signed-in account changed. Try again.");
@@ -449,6 +455,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [publishDisplay, publishProfile, syncProfile]);
 
   const t = useCallback((en: string, ar: string) => display.language === "ar" ? ar : en, [display.language]);
+  // SSR and the first hydration render are identical and contain no locale text.
+  // The prepaint script owns only root display attributes; release localized UI
+  // after applying the same validated device snapshot, including cached shells.
+  if (!displayReady) return <div data-app-loading="true" role="status" aria-label="IronPulse AI" />;
   return <AppContext.Provider value={{ userId, ready, profileReady, profile, language: display.language,
     senior: display.senior_mode, theme: display.theme, profileSyncState,
     t, updateProfile }}>

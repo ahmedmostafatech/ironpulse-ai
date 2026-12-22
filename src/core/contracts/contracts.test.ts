@@ -4,6 +4,7 @@ import {
   bodyWeightKgSchema,
   bodyWeightToKilograms,
   calendarDateSchema,
+  canonicalInstantSchema,
   canonicalDistanceSchema,
   canonicalDurationSchema,
   canonicalWeightSchema,
@@ -182,6 +183,31 @@ test("instants require an offset and normalize equivalent timestamps to UTC", ()
   assert.equal(instantSchema.parse("2026-12-16T10:30:00Z"), "2026-12-16T10:30:00.000Z");
   for (const input of ["2026-12-16", "2026-12-16T12:30:00", "2026-02-30T12:30:00Z", "not-a-date", null]) {
     assert.equal(instantSchema.safeParse(input).success, false);
+  }
+});
+
+test("shared instants bound both input and normalized UTC years", () => {
+  for (const value of ["0001-01-01T00:00:00.000Z", "9999-12-31T23:59:59.999Z"]) {
+    assert.equal(instantSchema.parse(value), value);
+    assert.equal(canonicalInstantSchema.parse(value), value);
+  }
+  assert.equal(instantSchema.parse("0001-01-01T01:00:00+01:00"), "0001-01-01T00:00:00.000Z");
+  assert.equal(instantSchema.parse("9999-12-31T22:59:59.999-01:00"), "9999-12-31T23:59:59.999Z");
+  for (const value of ["0000-01-01T00:00:00.000Z", "+010000-01-01T00:00:00.000Z",
+    "-000001-01-01T00:00:00.000Z", "0001-01-01T00:00:00+00:01", "9999-12-31T23:59:59-00:01",
+    "2026-12-16T12:30:00+24:00"]) {
+    assert.equal(instantSchema.safeParse(value).success, false, value);
+    assert.equal(canonicalInstantSchema.safeParse(value).success, false, value);
+  }
+});
+
+test("canonical persisted instants validate exact spelling without rewriting payloads", () => {
+  const canonical = "2026-12-16T10:30:00.000Z";
+  assert.equal(canonicalInstantSchema.parse(canonical), canonical);
+  for (const value of ["2026-12-16T12:30:00+02:00", "2026-12-16T10:30:00Z",
+    "2026-12-16T10:30:00.000+00:00", "2026-12-16T10:30:00.0000Z",
+    "2026-02-30T10:30:00.000Z", "2026-12-16T10:30:00.000"]) {
+    assert.equal(canonicalInstantSchema.safeParse(value).success, false, value);
   }
 });
 

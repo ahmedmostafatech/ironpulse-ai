@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { calendarDateSchema } from "../../core/contracts";
+import { calendarDateSchema, canonicalInstantSchema } from "../../core/contracts";
 import { timeZoneSchema } from "../profile/profile";
 import { nutritionGoalsSchema } from "../goals-constraints";
 
@@ -20,7 +20,7 @@ export const nutritionNumberSchema = z.number().finite().nonnegative().max(1_000
   }, "Use at most three decimal places.");
 const positive = nutritionNumberSchema.refine(value => value > 0, "Quantity must be positive.");
 const uuid = z.uuid().transform(value => value.toLowerCase());
-const instant = z.string().refine(value => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, "Use a canonical UTC instant.");
+const instant = canonicalInstantSchema;
 const text = z.string().trim().min(1).max(200);
 const revision = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export const nutritionFactsSchema = z.strictObject({

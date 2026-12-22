@@ -33,6 +33,9 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
+    // The generic SSR document defaults to Arabic. The prepaint script owns
+    // these display-only root attributes; AppProvider gates localized content
+    // until it applies the same device snapshot on the client.
     <html lang="ar" dir="rtl" data-theme="dark" data-senior="false" suppressHydrationWarning>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: displayPreferenceScript }} />

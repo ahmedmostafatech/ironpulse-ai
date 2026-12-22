@@ -38,6 +38,11 @@ function browser(saved, { blocked = false, missingMeta = false } = {}) {
         if (blocked) throw new Error("Storage access denied");
         return saved;
       },
+      setItem(key, value) {
+        assert.equal(key, "ironpulse-display");
+        if (blocked) throw new Error("Storage access denied");
+        saved = value;
+      },
     },
     document: {
       documentElement: root,
@@ -72,7 +77,10 @@ const preferenceCases = [
   ["JSON number", "12", "dark", false],
   ["empty object", "{}", "dark", false],
   ["invalid theme", '{"theme":"sepia"}', "dark", false],
-  ["untrusted language", '{"language":"en"}', "dark", false],
+  ["invalid language", '{"language":"fr"}', "dark", false],
+  ["explicit English", '{"language":"en"}', "dark", false, "en"],
+  ["explicit Arabic", '{"language":"ar"}', "dark", false, "ar"],
+  ["English senior", '{"language":"en","senior_mode":true}', "dark", true, "en"],
   ["nonboolean senior", '{"theme":"light","senior_mode":"true"}', "dark", false],
   ["light", '{"theme":"light"}', "dark", false],
   ["dark", '{"theme":"dark"}', "dark", false],
@@ -83,14 +91,14 @@ const preferenceCases = [
 ];
 
 test("bootstrap and hydrated preferences agree for saved, absent, and malformed storage", () => {
-  for (const [label, saved, theme, senior] of preferenceCases) {
+  for (const [label, saved, theme, senior, language = "ar"] of preferenceCases) {
     const page = browser(saved);
     page.bootstrap();
-    const expected = { language: "ar", direction: "rtl", theme, senior: String(senior), color: colors[theme][senior] };
+    const expected = { language, direction: language === "ar" ? "rtl" : "ltr", theme, senior: String(senior), color: colors[theme][senior] };
     assert.deepEqual(page.state(), expected, label);
     const preferences = page.api.publicPreferences();
     assert.deepEqual(JSON.parse(JSON.stringify(preferences)), {
-      language: "ar", theme, senior_mode: senior,
+      language, theme, senior_mode: senior,
     }, label);
 
     // React's first preference publication must keep the prepaint appearance.
@@ -145,4 +153,18 @@ test("live application sets language direction along with appearance", () => {
   page.api.applyDisplayPreferences({ language: "ar", theme: "light", senior_mode: false });
   assert.equal(page.root.lang, "ar");
   assert.equal(page.root.dir, "rtl");
+});
+
+test("saving public preferences persists only validated display fields and reloads in the same language", () => {
+  const page = browser(null);
+  for (const language of ["en", "ar"]) {
+    page.api.savePublicPreferences({ language, theme: "light", senior_mode: true,
+      user_id: "private-owner", display_name: "Private profile", medical_notes: "private" });
+    const saved = JSON.parse(JSON.stringify(page.api.publicPreferences()));
+    assert.deepEqual(saved, { language, theme: "dark", senior_mode: true });
+    page.bootstrap();
+    assert.equal(page.root.lang, language);
+    assert.equal(page.root.dir, language === "en" ? "ltr" : "rtl");
+  }
+  assert.doesNotThrow(() => browser(null, { blocked: true }).api.savePublicPreferences({ language: "en", theme: "dark", senior_mode: false }));
 });
