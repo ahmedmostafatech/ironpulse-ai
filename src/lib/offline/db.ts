@@ -2,6 +2,7 @@ import Dexie, { type Table } from "dexie";
 import bundledExercises from "@/data/exercises-index.json";
 import type { ProfileRecord, ReadinessRecord } from "@/lib/app/types";
 import type { WorkoutPrescriptionSnapshot, WorkoutSessionOperationRecord, WorkoutSessionState } from "@/domains/workout-session";
+import type { NutritionDocument, NutritionState } from "@/domains/nutrition";
 
 export type ExerciseDifficulty = "beginner" | "intermediate" | "advanced";
 export type SyncState = "local_only" | "pending" | "synced";
@@ -142,7 +143,17 @@ export interface CoachMessageRecord {
   sync_state: SyncState;
 }
 
-export type SyncMutationKind = "workout_log" | "daily_tracker" | "profile_command" | "workout_session_operation";
+export interface StoredNutritionRecord extends NutritionState {
+  remote_revision: number | null;
+  sync_state: "pending" | "synced" | "conflict";
+  conflict?: {
+    operation_id: string;
+    current_revision: number | null;
+    remote_state: NutritionState | null;
+  };
+}
+
+export type SyncMutationKind = "workout_log" | "daily_tracker" | "profile_command" | "workout_session_operation" | "nutrition_command";
 
 export interface SyncQueueRecord {
   id?: number;
@@ -153,7 +164,7 @@ export interface SyncQueueRecord {
   created_at: string;
   attempts: number;
   last_error?: string;
-  table: "workout_logs" | "daily_trackers" | "profiles" | "workout_sessions";
+  table: "workout_logs" | "daily_trackers" | "profiles" | "workout_sessions" | "nutrition_records";
   operation: "insert" | "update" | "delete" | "command";
   client_mutation_id: string;
   status: "pending" | "in_flight" | "synced" | "retry_wait" | "conflict" | "permanent_failure" | "cancelled";
@@ -163,6 +174,10 @@ export interface SyncQueueRecord {
   command_type?: "profile.update-display-name";
   receipt_id?: string;
   resulting_revision?: number;
+  /** Explicit conflict resolution preserves the original command and losing data. */
+  resolved_at?: string;
+  resolution?: "remote_accepted";
+  recovery_document?: NutritionDocument;
   last_error_classification?: "network" | "server" | "validation" | "authentication" | "conflict" | "invalid_response" | "persistence";
   last_error_details?: Record<string, unknown>;
   synced_at?: string;
@@ -192,6 +207,7 @@ class IronPulseDatabase extends Dexie {
   readiness!: Table<ReadinessRecord, string>;
   workout_sessions!: Table<StoredWorkoutSessionRecord, string>;
   workout_session_operations!: Table<StoredWorkoutSessionOperationRecord, string>;
+  nutrition_records!: Table<StoredNutritionRecord, string>;
 
   constructor() {
     super("IronPulseAI");
@@ -284,6 +300,11 @@ class IronPulseDatabase extends Dexie {
       workout_sessions: "id, owner_user_id, status, source_plan_id, started_at, updated_at, [owner_user_id+status], [owner_user_id+started_at]",
       workout_session_operations: "id, sessionId, ownerUserId, operation_type, created_at, sync_state, [ownerUserId+sessionId+created_at]",
       sync_queue: "++id, kind, table, record_id, owner_user_id, created_at, status, &client_mutation_id, command_type, [owner_user_id+created_at], [owner_user_id+status], [owner_user_id+record_id]",
+    });
+    // Additive: existing workout/profile records and pending commands are kept.
+    // Nutrition shares the existing queue, lease and acknowledgment protocol.
+    this.version(9).stores({
+      nutrition_records: "id, owner_user_id, entity_type, updated_at, sync_state, [owner_user_id+entity_type], [owner_user_id+updated_at]",
     });
   }
 }

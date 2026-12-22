@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Activity, ArrowUpRight, Check, Droplets, Dumbbell, ShieldCheck, Utensils } from "lucide-react";
+import { Activity, ArrowUpRight, Check, Droplets, Dumbbell, ShieldCheck } from "lucide-react";
 import { useApp } from "@/components/app/AppProvider";
 import { db, type WorkoutPlanRecord } from "@/lib/offline/db";
-import { getOfflineOwner, incrementWater, saveNutrition, toggleCreatine } from "@/lib/offline/sync-engine";
+import { getOfflineOwner, incrementWater, toggleCreatine } from "@/lib/offline/sync-engine";
 import { cairoDate } from "@/lib/app/date";
 import { cn } from "@/lib/utils";
 import { ReadinessCard } from "./ReadinessCard";
+import { DashboardNutritionCard } from "@/components/nutrition/DashboardNutritionCard";
 import "./dashboard.css";
 
 const PlanEditor = dynamic(() => import("@/components/plan/PlanEditor"));
@@ -30,10 +31,6 @@ function readDays(value: unknown): PlanDay[] {
   });
 }
 
-function positive(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
-}
-
 export function CommandCenter() {
   const { userId } = useApp();
   return <OwnedCommandCenter key={userId ?? "local"} />;
@@ -46,7 +43,6 @@ function OwnedCommandCenter() {
   const [notice, setNotice] = useState("");
   const [waterPending, setWaterPending] = useState(0);
   const [creatineBusy, setCreatineBusy] = useState(false);
-  const [nutritionBusy, setNutritionBusy] = useState(false);
   useEffect(() => {
     const refresh = () => { setDay(cairoDate()); };
     refresh();
@@ -83,9 +79,6 @@ function OwnedCommandCenter() {
   const scheduledIndex = days.findIndex((_, index) => Math.floor(index * 7 / days.length) === weekDay);
   const nextIndex = days.findIndex((_, index) => Math.floor(index * 7 / days.length) > weekDay);
   const workout = days[scheduledIndex >= 0 ? scheduledIndex : nextIndex >= 0 ? nextIndex : 0];
-  const nutrition = plan?.plan.nutrition && typeof plan.plan.nutrition === "object" ? plan.plan.nutrition as Record<string, unknown> : {};
-  const calorieTarget = positive(nutrition.calories);
-  const proteinTarget = positive(nutrition.protein_g);
   const tracker = local?.tracker;
   const water = (tracker?.water_ml ?? 0) + waterPending;
   const waterGoal = 2500;
@@ -116,22 +109,6 @@ function OwnedCommandCenter() {
     } catch {
       setNotice(t("The check-in could not be saved. Please try again.", "معرفناش نسجل الكرياتين. جرب تاني."));
     } finally { setCreatineBusy(false); }
-  }
-
-  async function logNutrition(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (getOfflineOwner() !== userId) return;
-    const data = new FormData(event.currentTarget);
-    const protein = Number(data.get("protein"));
-    const calories = Number(data.get("calories"));
-    if (!Number.isFinite(protein) || protein < 0 || protein > 9999 || !Number.isInteger(calories) || calories < 0 || calories > 100000) return;
-    setNutritionBusy(true);
-    try {
-      await saveNutrition(protein, calories, day);
-      setNotice(t("Nutrition totals saved for today.", "حفظنا أكل النهاردة."));
-    } catch {
-      setNotice(t("Nutrition could not be saved. Please try again.", "معرفناش نحفظ أكلك. جرب تاني."));
-    } finally { setNutritionBusy(false); }
   }
 
   async function preference(patch: Parameters<typeof updateProfile>[0]) {
@@ -199,16 +176,7 @@ function OwnedCommandCenter() {
           <button type="button" className={cn("button creatine-toggle", tracker?.creatine_g && "is-taken")} onClick={() => void checkCreatine()} disabled={!storageReady || creatineBusy} aria-pressed={(tracker?.creatine_g ?? 0) > 0}><span className="habit-checkbox">{(tracker?.creatine_g ?? 0) > 0 && <Check size={18} />}</span>{(tracker?.creatine_g ?? 0) > 0 ? t("Taken today · undo", "اتسجل النهاردة · تراجع") : t("Mark as taken", "خدته النهاردة")}</button>
         </section>
 
-        <section className="panel nutrition-card" aria-labelledby="nutrition-title">
-          <div className="dashboard-card-heading"><div><p className="eyebrow">{t("FUEL YOUR PROGRESS", "تابع أكلك")}</p><h2 id="nutrition-title">{t("Daily nutrition", "أكل النهاردة")}</h2></div><Utensils size={22} /></div>
-          <div className="nutrition-meters">
-            <div><div className="nutrition-meter-label"><span>{t("Protein", "البروتين")}</span><bdi className="mono" dir="ltr">{tracker?.protein_g ?? 0} / {proteinTarget ?? "—"} g</bdi></div><progress value={Math.min(tracker?.protein_g ?? 0, proteinTarget ?? 1)} max={proteinTarget ?? 1} aria-label={t("Protein target progress", "وصلت لفين في هدف البروتين")} /></div>
-            <div><div className="nutrition-meter-label"><span>{t("Energy", "السعرات")}</span><bdi className="mono" dir="ltr">{tracker?.calories ?? 0} / {calorieTarget ?? "—"} kcal</bdi></div><progress value={Math.min(tracker?.calories ?? 0, calorieTarget ?? 1)} max={calorieTarget ?? 1} aria-label={t("Calorie target progress", "وصلت لفين في هدف السعرات")} /></div>
-          </div>
-          {typeof nutrition.note === "string" && <p className="muted nutrition-note">{nutrition.note.replace(/[\u064B-\u065F\u0670]/g, "")}</p>}
-          {!plan && <p className="muted">{t("Generate your plan to see personalized daily targets.", "جهز خطتك عشان تشوف هدفك من السعرات والبروتين.")}</p>}
-          <details className="nutrition-editor"><summary>{t("Update today's totals", "عدل أكل النهاردة")}</summary><form onSubmit={logNutrition} key={`${day}:${tracker?.protein_g}:${tracker?.calories}`}><label className="field-label">{t("Protein · g", "البروتين · جم")}<input className="field mono" name="protein" type="number" min="0" max="9999" step="0.1" defaultValue={tracker?.protein_g ?? 0} required inputMode="decimal" /></label><label className="field-label">{t("Energy · kcal", "السعرات")}<input className="field mono" name="calories" type="number" min="0" max="100000" step="1" defaultValue={tracker?.calories ?? 0} required inputMode="numeric" /></label><button className="button button-secondary" type="submit" disabled={!storageReady || nutritionBusy}>{nutritionBusy ? t("Saving…", "بنحفظ…") : t("Save totals", "احفظ الأرقام")}</button></form></details>
-        </section>
+        <DashboardNutritionCard day={day} tracker={tracker} />
 
         <section className="panel dashboard-preferences" aria-labelledby="display-title">
           <p className="eyebrow">{t("MAKE IT YOURS", "إعدادات العرض")}</p><h2 id="display-title">{t("Your pace. Your space.", "اختار شكل يناسبك.")}</h2>

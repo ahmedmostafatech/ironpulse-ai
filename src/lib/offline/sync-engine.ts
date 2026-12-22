@@ -18,6 +18,11 @@ import {
   workoutStateMatchesSnapshot,
   type WorkoutSessionOperation, type WorkoutSessionOperationRecord,
 } from "@/domains/workout-session";
+import {
+  nutritionOperationSchema, nutritionOperationAcceptedResultSchema, nutritionConflictResultSchema,
+  normalizeNutritionDocument, equalNutritionJson,
+  type NutritionOperation, type NutritionState,
+} from "@/domains/nutrition";
 
 export interface WorkoutSetInput {
   workout_plan_id?: string | null;
@@ -91,9 +96,15 @@ interface WorkoutSessionReceipt {
   legacy?: true;
 }
 
+interface NutritionDeliveryReceipt {
+  receiptId: string; operationId: string; entityId: string; entityType: NutritionState["entity_type"];
+  ownerUserId: string; revisionBefore: number | null; resultingRevision: number; processedAt: string;
+  state: NutritionState; operation: NutritionOperation;
+}
+
 class SyncOwnershipChanged extends Error {}
 type SyncErrorClass = NonNullable<SyncQueueRecord["last_error_classification"]>;
-type SyncReceipt = ProfileUpdateReceipt | WorkoutSessionReceipt;
+type SyncReceipt = ProfileUpdateReceipt | WorkoutSessionReceipt | NutritionDeliveryReceipt;
 
 class SyncDeliveryError extends Error {
   constructor(
@@ -368,7 +379,7 @@ function relatedMutation(left: SyncQueueRecord, right: SyncQueueRecord): boolean
 function hasUnresolvedPredecessor(item: SyncQueueRecord, rows: SyncQueueRecord[]): boolean {
   return rows.some(previous => previous.id !== undefined && item.id !== undefined && previous.id < item.id!
     && relatedMutation(previous, item)
-    && (activeStatus(previous.status) || previous.status === "conflict" || previous.status === "permanent_failure"));
+    && (activeStatus(previous.status) || !previous.resolved_at && (previous.status === "conflict" || previous.status === "permanent_failure")));
 }
 
 function nextEligible(rows: SyncQueueRecord[], now = Date.now()): SyncQueueRecord | undefined {
@@ -609,11 +620,70 @@ async function deliverWorkoutSessionOperation(
   };
 }
 
+async function deliverNutritionCommand(item: SyncQueueRecord, ensureOwnership: () => Promise<void>): Promise<NutritionDeliveryReceipt> {
+  const checked = nutritionOperationSchema.safeParse(item.payload);
+  if (!checked.success) throw new SyncDeliveryError("validation", "invalid_nutrition_operation");
+  const operation = checked.data;
+  if (!item.owner_user_id || operation.ownerUserId !== item.owner_user_id
+    || operation.operationId !== item.client_mutation_id || operation.entityId !== item.record_id) {
+    throw new SyncDeliveryError("validation", "nutrition_operation_identity_mismatch");
+  }
+  await ensureOwnership();
+  let response: Response;
+  try {
+    response = await fetch("/api/commands/nutrition", {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(operation), signal: AbortSignal.timeout(15_000),
+    });
+  } catch { throw new SyncDeliveryError("network", "network_error"); }
+  if (response.status === 401) throw new SyncDeliveryError("authentication", "authentication_required");
+  if (response.status === 408) throw new SyncDeliveryError("network", "request_timeout");
+  if (response.status === 429 || response.status >= 500) throw new SyncDeliveryError("server", "server_error", retryAfterMilliseconds(response.headers.get("retry-after")));
+  let result: unknown;
+  try { result = await response.json(); } catch { throw new SyncDeliveryError("invalid_response", "malformed_nutrition_receipt"); }
+  const errorCode = result && typeof result === "object" && "ok" in result && result.ok === false
+    && "error" in result && result.error && typeof result.error === "object" && "code" in result.error
+    && typeof result.error.code === "string" ? result.error.code : null;
+  if ((response.status === 401 || response.status === 403) && (errorCode === "unauthenticated" || errorCode === "unauthorized")) {
+    throw new SyncDeliveryError("authentication", errorCode);
+  }
+  if (!response.ok && errorCode && ["invalid_input", "ownership", "historical_snapshot", "invalid_conversion", "overflow", "entity_not_found", "idempotency_key_reuse"].includes(errorCode)) {
+    throw new SyncDeliveryError("validation", errorCode);
+  }
+  if (response.status === 409) {
+    const conflict = nutritionConflictResultSchema.safeParse(result);
+    if (!conflict.success || conflict.data.state && (conflict.data.state.owner_user_id !== item.owner_user_id
+      || conflict.data.state.id !== item.record_id || conflict.data.state.entity_type !== operation.entityType)) {
+      throw new SyncDeliveryError("invalid_response", "invalid_nutrition_conflict");
+    }
+    const remote = conflict.data.state;
+    try {
+      if (remote && !equalNutritionJson(normalizeNutritionDocument(remote.document), remote.document)) throw new Error();
+    } catch { throw new SyncDeliveryError("invalid_response", "invalid_nutrition_conflict_facts"); }
+    throw new SyncDeliveryError("conflict", "revision_conflict", undefined, undefined,
+      { remoteState: remote, currentRevision: conflict.data.currentRevision });
+  }
+  const accepted = nutritionOperationAcceptedResultSchema.safeParse(result);
+  if (!response.ok || !accepted.success || !equalNutritionJson(accepted.data.operation, operation)
+    || accepted.data.receipt.receiptId !== operation.operationId) {
+    // Explicit input rejections are permanent; every success still needs a
+    // strictly matching authoritative operation, state and receipt.
+    throw new SyncDeliveryError("invalid_response", "nutrition_receipt_mismatch");
+  }
+  try {
+    if (!equalNutritionJson(accepted.data.state.document, normalizeNutritionDocument(operation.payload.document))
+      || accepted.data.state.updated_at !== operation.createdAt) throw new Error();
+  } catch { throw new SyncDeliveryError("invalid_response", "nutrition_receipt_facts_mismatch"); }
+  return { ...accepted.data.receipt, state: accepted.data.state, operation };
+}
+
 async function writeMutation(
   client: ReturnType<typeof createClient>, item: SyncQueueRecord, ensureOwnership: () => Promise<void>,
-): Promise<ServerTracker | ProfileUpdateReceipt | WorkoutSessionReceipt | null> {
+): Promise<ServerTracker | ProfileUpdateReceipt | WorkoutSessionReceipt | NutritionDeliveryReceipt | null> {
   if (item.kind === "profile_command") return deliverProfileCommand(item, ensureOwnership);
   if (item.kind === "workout_session_operation") return deliverWorkoutSessionOperation(item, ensureOwnership);
+  if (item.kind === "nutrition_command") return deliverNutritionCommand(item, ensureOwnership);
   if (item.table === "workout_logs") {
     if (item.operation === "delete") {
       const { error } = await client.from("workout_logs").delete().eq("id", item.record_id)
@@ -657,13 +727,21 @@ async function writeMutation(
 }
 
 async function acknowledge(
-  item: SyncQueueRecord, remote: ServerTracker | ProfileUpdateReceipt | WorkoutSessionReceipt | null, claimId: string, generation: number,
+  item: SyncQueueRecord, remote: ServerTracker | ProfileUpdateReceipt | WorkoutSessionReceipt | NutritionDeliveryReceipt | null,
+  claimId: string, generation: number, leaseOwner: string,
 ): Promise<boolean> {
   return db.transaction("rw", [db.sync_queue, db.workout_logs, db.daily_trackers, db.profiles,
-    db.workout_sessions, db.workout_session_operations, db.sync_meta] as any, async () => {
+    db.workout_sessions, db.workout_session_operations, db.nutrition_records, db.sync_meta] as any, async () => {
     const current = await db.sync_queue.get(item.id!);
     if (!current || current.status !== "in_flight" || current.claim_id !== claimId
       || current.owner_user_id !== offlineOwnerId || generation !== authGeneration) return false;
+    if (item.kind === "nutrition_command") {
+      const lease = await db.sync_meta.get(leaseKey);
+      if (lease?.owner !== leaseOwner || (lease.expires_at ?? 0) <= Date.now()
+        || (current.claim_expires_at ?? 0) <= Date.now() || current.client_mutation_id !== item.client_mutation_id
+        || current.record_id !== item.record_id || current.kind !== item.kind || current.table !== item.table
+        || current.operation !== item.operation || !equalNutritionJson(current.payload, item.payload)) return false;
+    }
     await transitionOutboxRecord(item.id!, "synced", {
       synced_at: new Date().toISOString(), claim_id: undefined,
       claim_expires_at: undefined, next_retry_at: undefined, last_error_classification: undefined,
@@ -671,6 +749,26 @@ async function acknowledge(
       receipt_id: remote && "receiptId" in remote ? remote.receiptId : undefined,
       resulting_revision: remote && "resultingRevision" in remote ? remote.resultingRevision ?? undefined : undefined,
     });
+    if (item.kind === "nutrition_command") {
+      const receipt = remote as NutritionDeliveryReceipt;
+      const local = await db.nutrition_records.get(item.record_id);
+      if (!receipt || !local || local.owner_user_id !== item.owner_user_id
+        || local.entity_type !== receipt.entityType || local.revision < receipt.resultingRevision) {
+        throw new SyncDeliveryError("invalid_response", "nutrition_local_identity_mismatch");
+      }
+      const remaining = await db.sync_queue.where("record_id").equals(item.record_id)
+        .filter(row => row.id !== item.id && row.owner_user_id === item.owner_user_id
+          && row.kind === "nutrition_command" && activeStatus(row.status)).count();
+      const keepOptimistic = remaining > 0 || local.revision > receipt.resultingRevision;
+      await db.nutrition_records.put({ ...(keepOptimistic ? local : receipt.state),
+        remote_revision: Math.max(local.remote_revision ?? 0, receipt.resultingRevision),
+        sync_state: keepOptimistic ? "pending" : "synced", conflict: undefined });
+      const statusKey = diagnosticsKey(item.owner_user_id!);
+      const meta = await db.sync_meta.get(statusKey);
+      await db.sync_meta.put({ ...meta, key: statusKey, last_success_at: receipt.processedAt, last_error_classification: undefined });
+      if (generation !== authGeneration || offlineOwnerId !== item.owner_user_id) throw new SyncOwnershipChanged("The account changed during nutrition acknowledgment.");
+      return true;
+    }
     if (item.kind === "profile_command") {
       const receipt = remote as ProfileUpdateReceipt;
       const resultingRevision = receipt.resultingRevision;
@@ -836,7 +934,7 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
         await ensureOwnership();
         const remote = await writeMutation(client, item, ensureOwnership);
         await ensureOwnership();
-        if (!(await acknowledge(item, remote, claimId, generation))) break;
+        if (!(await acknowledge(item, remote, claimId, generation, leaseOwner))) break;
         notifySyncState();
         synced += 1;
       } catch (cause) {
@@ -859,10 +957,18 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
         const nextRetry = status === "retry_wait"
           ? Date.now() + (delivery.classification === "authentication" ? 60_000 : retryDelayMilliseconds(attempts, Math.random(), delivery.retryAfterMs))
           : undefined;
-        await db.transaction("rw", db.sync_queue, db.sync_meta, db.workout_sessions, db.workout_session_operations, async () => {
+        await db.transaction("rw", [db.sync_queue, db.sync_meta, db.workout_sessions, db.workout_session_operations, db.nutrition_records], async () => {
           const claimed = await db.sync_queue.get(item.id!);
           if (!claimed || claimed.status !== "in_flight" || claimed.claim_id !== claimId
             || generation !== authGeneration || offlineOwnerId !== userId) return;
+          if (item.kind === "nutrition_command") {
+            const failureLease = await db.sync_meta.get(leaseKey);
+            if (failureLease?.owner !== leaseOwner || (failureLease.expires_at ?? 0) <= Date.now()
+              || (claimed.claim_expires_at ?? 0) <= Date.now() || claimed.owner_user_id !== item.owner_user_id
+              || claimed.client_mutation_id !== item.client_mutation_id || claimed.record_id !== item.record_id
+              || claimed.kind !== item.kind || claimed.table !== item.table || claimed.operation !== item.operation
+              || !equalNutritionJson(claimed.payload, item.payload)) return;
+          }
           await transitionOutboxRecord(item.id!, status, {
             attempts,
             next_retry_at: nextRetry,
@@ -874,6 +980,15 @@ async function flushOwnedQueue(): Promise<SyncSummary> {
             receipt_id: delivery.receipt?.receiptId,
             resulting_revision: delivery.receipt?.resultingRevision ?? undefined,
           });
+          if (item.kind === "nutrition_command" && (status === "conflict" || status === "permanent_failure")) {
+            const local = await db.nutrition_records.get(item.record_id);
+            if (local && local.owner_user_id === item.owner_user_id) await db.nutrition_records.put({
+              ...local, sync_state: "conflict",
+              conflict: { operation_id: item.client_mutation_id,
+                current_revision: typeof delivery.details?.currentRevision === "number" ? delivery.details.currentRevision : null,
+                remote_state: (delivery.details?.remoteState as NutritionState | null | undefined) ?? null },
+            });
+          }
           if (item.kind === "workout_session_operation") {
             if (status === "conflict" || status === "permanent_failure") {
               await db.workout_session_operations.update(item.client_mutation_id, { status, sync_state: status });

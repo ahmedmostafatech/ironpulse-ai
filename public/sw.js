@@ -1,4 +1,4 @@
-const SHELL_CACHE = "ironpulse-shell-v10";
+const SHELL_CACHE = "ironpulse-shell-v11";
 const MEDIA_CACHE = "ironpulse-media-v10";
 const PUBLIC_PAGES = new Set(["/", "/about", "/exercises", "/offline"]);
 const SHELL_ASSETS = new Set(["/manifest.json", "/icon.svg"]);
@@ -73,11 +73,12 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname === "/api" || url.pathname.startsWith("/api/")
     || url.searchParams.has("_rsc") || request.headers?.has("RSC") || request.headers?.has("Authorization")) return;
   if (request.mode === "navigate") {
-    if (url.pathname === "/dashboard" || url.pathname.startsWith("/workout/")) {
+    if (url.pathname === "/dashboard" || url.pathname === "/nutrition" || url.pathname.startsWith("/workout/")) {
       // The cached offline route contains only the generic client shell. User data
       // is read from owner-scoped IndexedDB after the local auth session loads.
       event.respondWith(fetch(request).catch(async () => {
         const target = new URL("/offline", self.location.origin);
+        if (url.pathname === "/nutrition") target.searchParams.set("space", "nutrition");
         if (url.pathname.startsWith("/workout/")) target.searchParams.set("session", decodeURIComponent(url.pathname.slice(9)));
         return Response.redirect(target.toString(), 302);
       }));

@@ -21,3 +21,7 @@ jobs:
       - run: npm ci
       - name: Isolated PostgreSQL concurrency, security, and recovery contracts
         run: npm exec --yes --package=embedded-postgres@17.9.0-beta.17 -- node --import tsx src/lib/supabase/workout-hardening.test.cjs
+      - name: Nutrition PostgreSQL concurrency, ownership, and atomic receipts
+        run: npm exec --yes --package=embedded-postgres@17.9.0-beta.17 -- node --import tsx src/lib/supabase/nutrition.test.cjs
+      - name: Complete migration chain and profile regression
+        run: npm exec --yes --package=@electric-sql/pglite@0.6.3 --package=@electric-sql/pglite-pgvector@0.1.3 -- node --import tsx src/lib/supabase/phase2a-command.test.cjs

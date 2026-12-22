@@ -267,8 +267,8 @@ async function pgliteChecks() {
       if (name.startsWith("0008")) await seedLegacy(db);
       await db.exec(read(name));
     }
-    await check("all actual migrations 0001–0010 install together in local PostgreSQL/WASM", async () => {
-      assert.equal(names.length, 10);
+    await check("all actual migrations 0001–0011 install together in local PostgreSQL/WASM", async () => {
+      assert.equal(names.length, 11);
     });
     await sharedChecks(db);
     console.log(`RESULT: ${passed} integration groups passed; PGlite is single-session and does NOT verify concurrent transaction contention.`);

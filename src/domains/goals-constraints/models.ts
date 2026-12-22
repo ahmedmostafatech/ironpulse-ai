@@ -100,3 +100,13 @@ export type TrainingAvailability = z.infer<typeof trainingAvailabilitySchema>;
 export type FitnessGoal = z.infer<typeof fitnessGoalSchema>;
 export type Goals = z.infer<typeof goalsSchema>;
 export type ProfileConstraint = z.infer<typeof profileConstraintSchema>;
+
+// Explicit user targets only; null remains unknown. These are representation
+// bounds, not recommended dietary targets. Plan suggestions are a separate domain.
+const nutritionTarget = z.number().finite().nonnegative().max(1_000_000_000).nullable();
+export const nutritionGoalsSchema = z.strictObject({
+  targets: z.strictObject({ calories: nutritionTarget, proteinG: nutritionTarget,
+    carbohydrateG: nutritionTarget, fatG: nutritionTarget, fiberG: nutritionTarget }),
+  provenance: z.strictObject({ source: z.literal("user_reported"), recordedOn: calendarDateSchema.nullable() }),
+});
+export type NutritionGoals = z.infer<typeof nutritionGoalsSchema>;

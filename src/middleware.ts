@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const protectedPrefixes = ["/dashboard", "/onboarding", "/workout", "/workouts", "/trackers", "/settings"];
+const protectedPrefixes = ["/dashboard", "/onboarding", "/workout", "/workouts", "/trackers", "/nutrition", "/settings"];
 
 function contentSecurityPolicy(nonce: string, request: NextRequest, demo = false) {
   const development = process.env.NODE_ENV !== "production";

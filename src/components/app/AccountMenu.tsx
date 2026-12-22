@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Accessibility, Dumbbell, LogOut, Sparkles, UserRound } from "lucide-react";
+import { Accessibility, Dumbbell, LogOut, Sparkles, UserRound, Utensils } from "lucide-react";
 import { createClient } from "@/lib/supabase/browser";
 import { useApp } from "./AppProvider";
 import { savePlanPhotos } from "@/lib/offline/plan-photos";
@@ -18,7 +18,7 @@ const photoStatus = {
 };
 
 export function AccountMenu({ onOpenCoach }: { onOpenCoach: () => void }) {
-  const { senior, userId, profile, profileReady, updateProfile, profileSyncState } = useApp();
+  const { senior, userId, profile, profileReady, updateProfile, profileSyncState, t } = useApp();
   const pathname = usePathname();
   const [photos, setPhotos] = useState<keyof typeof photoStatus>("idle");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -72,6 +72,7 @@ export function AccountMenu({ onOpenCoach }: { onOpenCoach: () => void }) {
         {profile?.display_name && <p className="account-name" dir="auto">{profile.display_name}</p>}
         <button type="button" className="utility" onClick={() => { menuButton.current?.focus(); setMenuOpen(false); onOpenCoach(); }}><Sparkles size={17} aria-hidden="true" />اسأل الكابتن</button>
         <Link href="/exercises" prefetch={false} className="utility" onClick={() => setMenuOpen(false)}><Dumbbell size={17} aria-hidden="true" />مكتبة التمارين</Link>
+        <Link href="/nutrition" prefetch={false} className="utility" onClick={() => setMenuOpen(false)}><Utensils size={17} aria-hidden="true" />{t("Food & nutrition", "الأكل والتغذية")}</Link>
         <button type="button" className="utility" disabled={!profileReady} onClick={() => void toggleSenior()} aria-pressed={senior}><Accessibility size={17} aria-hidden="true" />وضع كبار السن</button>
         <button type="button" className="utility" disabled={signingOut} onClick={() => void signOut()}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button>
         <div className="account-offline-status">
